@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WiFi Card Generator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+            max-width: 500px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 2.2em;
+            font-weight: 300;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        input[type="text"], input[type="password"] {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e1e5e9;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s ease;
+        }
+
+        input[type="text"]:focus, input[type="password"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .generate-btn {
+            background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+            color: white;
+        }
+
+        .generate-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(52, 152, 219, 0.3);
+        }
+
+        .print-btn {
+            background: #28a745;
+            color: white;
+        }
+
+        .print-btn:hover {
+            background: #218838;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(40, 167, 69, 0.3);
+        }
+
+        .print-btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .wifi-card {
+            border: 3px solid #333;
+            border-radius: 15px;
+            padding: 25px;
+            text-align: center;
+            background: #f8f9fa;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .wifi-card.show {
+            display: block;
+        }
+
+        .wifi-card h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+        }
+
+        .wifi-info {
+            margin-bottom: 20px;
+        }
+
+        .wifi-info p {
+            margin: 8px 0;
+            font-size: 16px;
+            color: #555;
+        }
+
+        .wifi-info strong {
+            color: #333;
+        }
+
+        .qr-container {
+            display: flex;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        #qrcode {
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            padding: 10px;
+            background: white;
+        }
+
+        .instructions {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            border-left: 4px solid #2196f3;
+        }
+
+        .instructions p {
+            color: #1565c0;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        @media print {
+            body {
+                background: white;
+                padding: 0;
+            }
+            
+            .container {
+                box-shadow: none;
+                border: none;
+                padding: 0;
+                max-width: none;
+            }
+            
+            h1, .input-group, .button-group, .instructions {
+                display: none;
+            }
+            
+            .wifi-card {
+                border: 3px solid #000;
+                margin: 0;
+                page-break-inside: avoid;
+            }
+        }
+
+        .error {
+            color: #dc3545;
+            font-size: 14px;
+            margin-top: 5px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>WiFi Card Generator</h1>
+        
+        <form id="wifiForm">
+            <div class="input-group">
+                <label for="ssid">WiFi Network Name (SSID):</label>
+                <input type="text" id="ssid" name="ssid" required placeholder="Enter your WiFi network name">
+                <div class="error" id="ssidError">Please enter a network name</div>
+            </div>
+            
+            <div class="input-group">
+                <label for="password">WiFi Password:</label>
+                <input type="password" id="password" name="password" placeholder="Enter your WiFi password (leave blank for open network)">
+            </div>
+            
+            <div class="button-group">
+                <button type="submit" class="generate-btn">Generate WiFi Card</button>
+                <button type="button" class="print-btn" id="printBtn" disabled>Print WiFi Card</button>
+            </div>
+        </form>
+        
+        <div class="wifi-card" id="wifiCard">
+            <h2>WiFi Access Card</h2>
+            <div class="wifi-info">
+                <p><strong>Network Name:</strong> <span id="displaySSID"></span></p>
+                <p><strong>Password:</strong> <span id="displayPassword"></span></p>
+            </div>
+            <div class="qr-container">
+                <div id="qrcode"></div>
+            </div>
+            <div class="instructions">
+                <p><strong>How to connect:</strong><br>
+                1. Open your phone's camera app<br>
+                2. Point it at the QR code above<br>
+                3. Tap the notification to connect to WiFi<br>
+                4. You're connected!</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Minimal QR Code generator
+        class QRCode {
+            constructor(element, options = {}) {
+                this.element = element;
+                this.size = options.width || options.height || 200;
+                this.text = options.text || '';
+                this.correctLevel = options.correctLevel || 'M';
+                
+                if (this.text) {
+                    this.makeCode(this.text);
+                }
+            }
+            
+            makeCode(text) {
+                this.text = text;
+                this.element.innerHTML = '';
+                
+                // Use a QR code API service for simplicity
+                const qrImg = document.createElement('img');
+                qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=${this.size}x${this.size}&data=${encodeURIComponent(text)}`;
+                qrImg.alt = 'WiFi QR Code';
+                qrImg.style.maxWidth = '100%';
+                qrImg.style.height = 'auto';
+                
+                this.element.appendChild(qrImg);
+            }
+            
+            clear() {
+                this.element.innerHTML = '';
+            }
+        }
+
+        // Initialize QR code instance
+        let qrcode = null;
+
+        // Form elements
+        const form = document.getElementById('wifiForm');
+        const ssidInput = document.getElementById('ssid');
+        const passwordInput = document.getElementById('password');
+        const printBtn = document.getElementById('printBtn');
+        const wifiCard = document.getElementById('wifiCard');
+
+        // Display elements
+        const displaySSID = document.getElementById('displaySSID');
+        const displayPassword = document.getElementById('displayPassword');
+        const qrcodeElement = document.getElementById('qrcode');
+
+        // Initialize QR code
+        qrcode = new QRCode(qrcodeElement, {
+            width: 200,
+            height: 200,
+            correctLevel: 'M'
+        });
+
+        // Form submission handler
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const ssid = ssidInput.value.trim();
+            const password = passwordInput.value;
+            
+            // Validation
+            if (!ssid) {
+                document.getElementById('ssidError').style.display = 'block';
+                ssidInput.focus();
+                return;
+            } else {
+                document.getElementById('ssidError').style.display = 'none';
+            }
+            
+            // Generate WiFi QR code string - default to WPA security
+            let wifiString;
+            if (password) {
+                wifiString = `WIFI:T:WPA;S:${ssid};P:${password};;`;
+            } else {
+                wifiString = `WIFI:T:nopass;S:${ssid};;`;
+            }
+            
+            // Update display
+            displaySSID.textContent = ssid;
+            displayPassword.textContent = password || 'No password required';
+            
+            // Generate QR code
+            qrcode.makeCode(wifiString);
+            
+            // Show card and enable print button
+            wifiCard.classList.add('show');
+            printBtn.disabled = false;
+            
+            // Scroll to card
+            wifiCard.scrollIntoView({ behavior: 'smooth' });
+        });
+
+        // Print button handler
+        printBtn.addEventListener('click', function() {
+            window.print();
+        });
+
+        // Real-time validation
+        ssidInput.addEventListener('input', function() {
+            if (this.value.trim()) {
+                document.getElementById('ssidError').style.display = 'none';
+            }
+        });
+
+        // Add some visual feedback
+        const inputs = document.querySelectorAll('input');
+        inputs.forEach(input => {
+            input.addEventListener('focus', function() {
+                this.style.transform = 'scale(1.02)';
+            });
+            
+            input.addEventListener('blur', function() {
+                this.style.transform = 'scale(1)';
+            });
+        });
+    </script>
+</body>
+</html>
