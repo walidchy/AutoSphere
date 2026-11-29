@@ -1,0 +1,14 @@
+/.local/
+.env
+.env.*
+!.env.example
+node_modules/
+vendor/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.sqlite
+*.log
+*.pem
+*.key
