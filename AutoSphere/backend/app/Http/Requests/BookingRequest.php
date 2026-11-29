@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class BookingRequest extends FormRequest
+{
+    public function rules(): array
+    {
+        return [
+            'vehicle_id' => ['required', 'integer', 'min:1'],
+            'branch_id' => ['required', 'integer', 'min:1'],
+            'return_branch_id' => ['required', 'integer', 'min:1'],
+            'starts_at' => ['required', 'string', 'size:16'],
+            'ends_at' => ['required', 'string', 'size:16'],
+            'options' => ['sometimes', 'array', 'list', 'max:12'],
+            'options.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'phone' => ['required', 'string', 'min:7', 'max:32', 'regex:/^[+0-9 ().-]+$/'],
+            'payment_method' => ['required', 'in:at_agency,bank_transfer'],
+            'request_key' => ['required', 'uuid'],
+            'expected_total' => ['required', 'integer', 'min:0'],
+            'expected_deposit' => ['required', 'integer', 'min:0'],
+            'customer_id' => ['sometimes', 'integer', 'min:1'],
+        ];
+    }
+}
