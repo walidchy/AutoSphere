@@ -1,0 +1,20 @@
+# Deployment preparation
+
+The local browser demo uses synthetic data. The [implementation report](FINAL_REPORT.md) lists release blockers. Configure a separate production environment, database, object storage, and application credentials before handling real customer data.
+
+## Application processes
+
+1. Install production Composer dependencies with `composer install --no-dev --optimize-autoloader`.
+2. Build the frontend using `npm ci` and `npm run build`. Serve `frontend/dist` through a production web server with SPA route fallback.
+3. Serve Laravel through PHP-FPM or equivalent managed Laravel hosting using `backend/public` as the document root. Route `/api` and `/sanctum` to Laravel on the same public origin as the React SPA.
+4. Set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, a secret `APP_KEY`, database credentials, and `SANCTUM_STATEFUL_DOMAINS`. Set `SESSION_SECURE_COOKIE=true` under HTTPS. Keep `AUTOSPHERE_DEMO=false`.
+5. Apply reviewed forward migrations using `php artisan migrate --force` after a backup. Warm Laravel caches with `php artisan optimize`. Restart queue workers after each release.
+6. Run a database queue worker under a supervisor and invoke `php artisan schedule:run` every minute. Monitor `/up`, `/api/v1/ready`, worker liveness, and scheduler cadence.
+
+Configure TLS, trusted proxy headers, security headers, log redaction, restricted database networking, and a pre-deployment permission review. Legal rental, sales, invoice, tax, refund, and privacy workflows require business review in the operating jurisdiction.
+
+Use a writable private PHP upload temp directory and turn off `display_errors` at the PHP runtime. Provision private application storage independently of the web root. Apply malware scanning and retention policies before accepting real operational documents.
+
+## Recovery
+
+Before a release, take a managed PostgreSQL snapshot and preserve previous app artifacts. For rollback, restore the prior app artifact with a compatible database schema. Test restores into a separate database and verify records, payments, deposit totals, booking overlaps, and private access before switching traffic. Review reconciliation with the business owner if billing or live reservations were affected. Keep private backups encrypted and access restricted.

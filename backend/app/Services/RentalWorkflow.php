@@ -53,6 +53,10 @@ final class RentalWorkflow
                 $vehicle->update(['status' => $details['vehicle_status']]);
             }
             $booking->update(['status' => $next]);
+            if (in_array($next, ['cancelled', 'rejected', 'no_show', 'returned'], true)) {
+                DB::table('booking_changes')->where('booking_id', $booking->id)->where('status', 'pending')
+                    ->update(['status' => 'superseded', 'updated_at' => now()]);
+            }
             DB::table('booking_events')->insert([
                 'booking_id' => $booking->id, 'user_id' => $actor->id, 'from_status' => $from, 'to_status' => $next,
                 'reason' => $details['reason'] ?? null, 'details' => json_encode($details, JSON_THROW_ON_ERROR), 'created_at' => now(),

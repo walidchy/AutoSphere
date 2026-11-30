@@ -10,15 +10,16 @@ use Illuminate\Support\Str;
 
 final class Bookings
 {
-    public function __construct(private Availability $availability, private Pricing $pricing) {}
+    public function __construct(private Availability $availability, private Pricing $pricing, private Promotions $promotions) {}
 
-    public function estimate(array $input): array
+    public function estimate(array $input, ?User $customer = null): array
     {
         $vehicle = Vehicle::listed()->findOrFail($input['vehicle_id']);
         $dates = RentalDates::from($input);
         $this->validateVehicle($vehicle, $input);
         $this->availability->ensure($vehicle, $dates);
-        return $this->pricing->quote($vehicle, $dates, $input['options'] ?? []);
+        $price = $this->pricing->quote($vehicle, $dates, $input['options'] ?? []);
+        return $this->promotions->apply($price, $vehicle, $input['coupon'] ?? null, $customer);
     }
 
     public function create(User $actor, User $customer, array $input): Booking
@@ -31,6 +32,9 @@ final class Bookings
                 (int) $input['vehicle_id'], (int) $input['branch_id'], (int) $input['return_branch_id'],
                 $input['starts_at'], $input['ends_at'], $optionIds, $input['phone'], $input['payment_method'],
             ];
+            if (!empty($input['coupon'])) {
+                $attempt[] = strtoupper($input['coupon']);
+            }
             $hash = hash('sha256', json_encode($attempt, JSON_THROW_ON_ERROR));
             $existing = Booking::where('user_id', $customer->id)->where('request_key', $input['request_key'])->first();
             if ($existing) {
@@ -50,6 +54,7 @@ final class Bookings
             $this->availability->expire($vehicle);
             $this->availability->ensure($vehicle, $dates);
             $price = $this->pricing->quote($vehicle, $dates, $optionIds);
+            $price = $this->promotions->apply($price, $vehicle, $input['coupon'] ?? null, $customer, lock: true);
             if (isset($input['expected_total'])) {
                 abort_unless($price['total'] === (int) $input['expected_total'] && $price['deposit'] === (int) $input['expected_deposit'],
                     409, 'The price changed. Review a new estimate before submitting.');
@@ -60,7 +65,7 @@ final class Bookings
                 'request_key' => $input['request_key'], 'request_hash' => $hash,
                 'starts_at' => $dates->start, 'ends_at' => $dates->end,
                 'phone' => $input['phone'], 'payment_method' => $input['payment_method'],
-                'price_snapshot' => $price, 'terms_snapshot' => ['rental' => config('autosphere.rent_terms')],
+                'price_snapshot' => $price, 'terms_snapshot' => ['rental' => config('autosphere.rent_terms'), 'accepted_at' => now()->toISOString()],
                 'status' => 'pending_confirmation',
             ]);
             DB::table('allocations')->insert([
@@ -68,6 +73,7 @@ final class Bookings
                 'starts_at' => $dates->start, 'ends_at' => $dates->end->addMinutes($vehicle->buffer_minutes),
                 'expires_at' => now()->addMinutes(config('autosphere.hold_minutes')), 'created_at' => now(), 'updated_at' => now(),
             ]);
+            $this->promotions->redeem($booking);
             Audit::record($actor, 'booking.created', 'booking', $booking->id, $booking->branch_id);
             return $booking;
         }, 3);
