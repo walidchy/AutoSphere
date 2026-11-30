@@ -10,12 +10,15 @@ use Illuminate\Support\Str;
 
 final class Bookings
 {
-    public function __construct(private Availability $availability, private Pricing $pricing, private Promotions $promotions) {}
+    public function __construct(
+        private Availability $availability, private Pricing $pricing, private Promotions $promotions,
+        private ClassReservations $classes,
+    ) {}
 
     public function estimate(array $input, ?User $customer = null): array
     {
-        $vehicle = Vehicle::listed()->findOrFail($input['vehicle_id']);
         $dates = RentalDates::from($input);
+        $vehicle = $this->assignVehicle($input, $dates);
         $this->validateVehicle($vehicle, $input, $dates);
         $this->availability->ensure($vehicle, $dates, (int) $input['return_branch_id']);
         $price = $this->pricing->quote($vehicle, $dates, $input['options'] ?? []);
@@ -28,8 +31,9 @@ final class Bookings
             User::whereKey($customer->id)->lockForUpdate()->firstOrFail();
             $optionIds = array_map('intval', $input['options'] ?? []);
             sort($optionIds);
+            $category = isset($input['class_category_id']) ? (int) $input['class_category_id'] : null;
             $attempt = [
-                (int) $input['vehicle_id'], (int) $input['branch_id'], (int) $input['return_branch_id'],
+                $category ? 'class:'.$category : (int) $input['vehicle_id'], (int) $input['branch_id'], (int) $input['return_branch_id'],
                 $input['starts_at'], $input['ends_at'], $optionIds, $input['phone'], $input['payment_method'],
             ];
             if (!empty($input['coupon'])) {
@@ -45,11 +49,11 @@ final class Bookings
                 return $existing;
             }
 
-            $vehicle = Vehicle::listed()->lockForUpdate()->findOrFail($input['vehicle_id']);
+            $dates = RentalDates::from($input);
+            $vehicle = $this->assignVehicle($input, $dates, lock: true);
             if ($actor->id !== $customer->id) {
                 Access::branch($actor, $vehicle->branch_id);
             }
-            $dates = RentalDates::from($input);
             $this->validateVehicle($vehicle, $input, $dates, lock: true);
             $this->availability->expire($vehicle);
             $this->availability->ensure($vehicle, $dates, (int) $input['return_branch_id']);
@@ -62,6 +66,7 @@ final class Bookings
             $booking = Booking::create([
                 'reference' => 'AS-'.Str::upper(Str::random(12)), 'user_id' => $customer->id,
                 'vehicle_id' => $vehicle->id, 'branch_id' => $vehicle->branch_id, 'return_branch_id' => $input['return_branch_id'],
+                'requested_category_id' => $category,
                 'request_key' => $input['request_key'], 'request_hash' => $hash,
                 'starts_at' => $dates->start, 'ends_at' => $dates->end,
                 'phone' => $input['phone'], 'payment_method' => $input['payment_method'],
@@ -78,6 +83,16 @@ final class Bookings
             CustomerUpdates::record($customer->id, 'booking_requested', ['section' => 'booking', 'id' => $booking->id, 'reference' => $booking->reference]);
             return $booking;
         }, 3);
+    }
+
+    private function assignVehicle(array $input, RentalDates $dates, bool $lock = false): Vehicle
+    {
+        if (isset($input['class_category_id'])) {
+            return $this->classes->selectVehicle($input, $dates, $lock);
+        }
+        $vehicles = Vehicle::listed();
+
+        return ($lock ? $vehicles->lockForUpdate() : $vehicles)->findOrFail($input['vehicle_id']);
     }
 
     private function validateVehicle(Vehicle $vehicle, array $input, RentalDates $dates, bool $lock = false): void

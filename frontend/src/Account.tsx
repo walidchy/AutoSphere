@@ -179,6 +179,7 @@ function PaymentForm({ detail, role }: { detail: BookingDetail; role: string }) 
 }
 
 export function BookingView({ staff = false }: { staff?: boolean }) {
+  const label = useCommerceCopy()
   const { id } = useParams()
   const { data: meta } = useMeta()
   const { data: user } = useSession()
@@ -187,7 +188,9 @@ export function BookingView({ staff = false }: { staff?: boolean }) {
   if (result.isPending) return <Loading />
   if (!result.data || !user) return <ErrorBox error={result.error} />
   const { booking, balance, events, invoice } = result.data
-  return <><div className="page-heading"><p className="eyebrow"><span /> {booking.reference}</p><h1>{booking.vehicle.brand} {booking.vehicle.model}</h1><Status value={booking.status} /></div>
+  return <><div className="page-heading"><p className="eyebrow"><span /> {booking.reference}</p><h1>{booking.vehicle.brand} {booking.vehicle.model}</h1>
+    {!!booking.requested_category_id && <p>{label('classType')} · {meta?.categories.find(category => category.id === booking.requested_category_id)?.name}</p>}
+    <Status value={booking.status} /></div>
     <div className="operation-grid"><div className="stack">
       <section className="surface"><h2>Reservation details</h2><dl className="quote-summary">
         <div><dt>Pickup</dt><dd>{dateLabel(booking.starts_at, meta?.timezone)}</dd></div><div><dt>Return</dt><dd>{dateLabel(booking.ends_at, meta?.timezone)}</dd></div>

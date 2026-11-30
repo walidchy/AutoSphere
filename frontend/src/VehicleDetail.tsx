@@ -12,7 +12,8 @@ import { readVehicles } from './shortlist'
 import type { Booking, Lead, Meta, Quote, RentalOption, Vehicle } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Select, Status } from './ui'
 
-export type RentalInput = { vehicle_id: number; branch_id: number; return_branch_id: number; starts_at: string; ends_at: string; options: number[]; coupon?: string }
+type RentalSelection = { vehicle_id: number; class_category_id?: never } | { class_category_id: number; vehicle_id?: never }
+export type RentalInput = RentalSelection & { branch_id: number; return_branch_id: number; starts_at: string; ends_at: string; options: number[]; coupon?: string }
 
 type Details = { vehicle: Vehicle; options: RentalOption[]; busy: { starts_at: string; ends_at: string }[] }
 
@@ -42,6 +43,7 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
   const client = useQueryClient()
   const [step, setStep] = useState(1)
   const [starts, setStarts] = useState(params.get('starts_at') || '')
+  const [byClass, setByClass] = useState(false)
   const [ends, setEnds] = useState(params.get('ends_at') || '')
   const [returnBranch, setReturnBranch] = useState(params.get('return_branch') || String(vehicle.branch_id))
   const [selected, setSelected] = useState<number[]>([])
@@ -49,25 +51,36 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
   const [phone, setPhone] = useState('')
   const [method, setMethod] = useState('at_agency')
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID())
-  const input: RentalInput = { vehicle_id: vehicle.id, branch_id: vehicle.branch_id, return_branch_id: Number(returnBranch), starts_at: starts, ends_at: ends, options: selected, coupon: coupon.trim() || undefined }
+  const category = meta?.categories.find(item => item.id === vehicle.category_id)
+  const assignment = byClass && category?.class_reservations
+    ? { class_category_id: category.id }
+    : { vehicle_id: vehicle.id }
+  const input: RentalInput = { ...assignment, branch_id: vehicle.branch_id, return_branch_id: Number(returnBranch),
+    starts_at: starts, ends_at: ends, options: selected, coupon: coupon.trim() || undefined }
   const estimate = useMutation({
-    mutationFn: () => api<Quote>('/catalog/quote', { method: 'POST', body: input }),
+    mutationFn: (request: RentalInput) => api<Quote>('/catalog/quote', { method: 'POST', body: request }),
     onSuccess: () => { setStep(2); setRequestKey(crypto.randomUUID()) },
   })
   const booking = useMutation({
     mutationFn: () => api<Booking>('/customer/bookings', { method: 'POST', body: {
-      ...input, phone, terms_accepted: true, payment_method: method, request_key: requestKey, expected_total: estimate.data?.total, expected_deposit: estimate.data?.deposit,
+      ...estimate.variables, phone, terms_accepted: true, payment_method: method, request_key: requestKey,
+      expected_total: estimate.data?.total, expected_deposit: estimate.data?.deposit,
     } }),
     onSuccess: () => { setStep(3); void client.invalidateQueries({ queryKey: ['customer'] }); void client.invalidateQueries({ queryKey: ['vehicle', vehicle.slug] }) },
   })
   const branch = meta?.branches.find(item => item.id === vehicle.branch_id)
-  const destination = meta?.branches.find(item => item.id === Number(returnBranch))
+  const quoted = estimate.variables
+  const destination = meta?.branches.find(item => item.id === quoted?.return_branch_id)
   return <section className="reservation-panel">
-    <div className="reservation-price"><strong>{money(vehicle.daily_rate || 0, meta?.currency, locale)}</strong><span> / {label('day')}</span></div>
-    {!!vehicle.hourly_rate && <p className="muted">{money(vehicle.hourly_rate, meta?.currency, locale)} / {label('hour')}</p>}
+    {!input.class_category_id && <div className="reservation-price"><strong>{money(vehicle.daily_rate || 0, meta?.currency, locale)}</strong><span> / {label('day')}</span></div>}
+    {!input.class_category_id && !!vehicle.hourly_rate && <p className="muted">{money(vehicle.hourly_rate, meta?.currency, locale)} / {label('hour')}</p>}
     <h2>{label(step === 1 ? 'rentalPlan' : step === 2 ? 'rentalReview' : 'rentalReceived')}</h2>
     {step < 3 && <p className="muted">{label('rentalStep')} {step} / 2 · {branch?.name || t.pickup}</p>}
-    {step === 1 && <form className="stack" onSubmit={event => { event.preventDefault(); estimate.mutate() }}>
+    {step === 1 && <form className="stack" onSubmit={event => { event.preventDefault(); estimate.mutate(input) }}>
+      {category?.class_reservations && <>
+        <label className="check-line"><input type="checkbox" checked={byClass} disabled={estimate.isPending} onChange={event => { setByClass(event.target.checked); estimate.reset() }} />{label('classChoice')} · {category.name}</label>
+        {input.class_category_id && <p className="muted">{label('classDetails')}</p>}
+      </>}
       <Field label={t.dropoff}><Select value={returnBranch} onChange={event => setReturnBranch(event.target.value)} required>
         {meta?.branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </Select></Field>
@@ -80,9 +93,10 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
       <ErrorBox error={estimate.error} />
       <button className="button primary wide" disabled={estimate.isPending || (!!ends && ends <= starts)}><CalendarDays size={17} />{label(estimate.isPending ? 'checking' : 'priceCheck')}</button>
     </form>}
-    {step === 2 && estimate.data && <form className="stack" onSubmit={event => { event.preventDefault(); booking.mutate() }}>
+    {step === 2 && estimate.data && quoted && <form className="stack" onSubmit={event => { event.preventDefault(); booking.mutate() }}>
+      {quoted.class_category_id && <p><strong>{label('classType')} · {category?.name}</strong></p>}
       <QuoteSummary quote={estimate.data} />
-      <p className="muted">{starts.replace('T', ' ')} to {ends.replace('T', ' ')}. Return to {destination?.name || returnBranch}.</p>
+      <p className="muted">{quoted.starts_at.replace('T', ' ')} to {quoted.ends_at.replace('T', ' ')}. Return to {destination?.name || quoted.return_branch_id}.</p>
       {destination?.return_instructions && <p className="branch-instructions"><strong>{t.dropoff}</strong><br />{destination.return_instructions}</p>}
       {user?.role === 'customer' ? <>
         <Field label={label('phone')}><input type="tel" value={phone} onChange={event => setPhone(event.target.value)} minLength={7} maxLength={32} placeholder="+212…" required /></Field>
@@ -97,6 +111,7 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
     </form>}
     {step === 3 && booking.data && <div className="stack">
       <div className="notice success"><Check size={20} /> Reference {booking.data.reference}</div>
+      {!!booking.data.requested_category_id && <p>{label('classType')} · {booking.data.vehicle.brand} {booking.data.vehicle.model}</p>}
       <p>Your branch will review the request. Track your pickup details and payment status in your account.</p>
       <Status value={booking.data.status} />
       <Link className="button primary wide" to={'/account/bookings/' + booking.data.id}>{label('viewRental')}</Link>

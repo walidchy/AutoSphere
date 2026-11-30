@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'class_disabled' => 'Cette catégorie ne permet pas les réservations par catégorie.',
+    'class_unavailable' => 'Aucun véhicule de cette catégorie n’est disponible pour cet itinéraire.',
     'branch_pickup_closed' => 'Choisissez une heure de départ pendant les horaires de cette agence.',
     'branch_return_closed' => 'Choisissez une heure de retour pendant les horaires de cette agence.',
     'branch_hours_order' => 'Choisissez une heure de fermeture après l’ouverture.',

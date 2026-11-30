@@ -6,10 +6,15 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class BookingRequest extends FormRequest
 {
+    public const VEHICLE_SELECTION = [
+        'vehicle_id' => ['required_without:class_category_id', 'prohibits:class_category_id', 'nullable', 'integer', 'min:1'],
+        'class_category_id' => ['required_without:vehicle_id', 'prohibits:vehicle_id', 'nullable', 'integer', 'min:1'],
+    ];
+
     public function rules(): array
     {
         return [
-            'vehicle_id' => ['required', 'integer', 'min:1'],
+            ...self::VEHICLE_SELECTION,
             'branch_id' => ['required', 'integer', 'min:1'],
             'return_branch_id' => ['required', 'integer', 'min:1'],
             'starts_at' => ['required', 'string', 'size:16'],

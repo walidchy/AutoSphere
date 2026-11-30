@@ -18,6 +18,7 @@ An SPA hosted on the configured first-party origin requests `GET /sanctum/csrf-c
 - `GET /catalog/vehicles/{slug}` returns public vehicle details, applicable options, and upcoming blocked intervals.
 - `GET /offers` returns active public promotions.
 - `POST /catalog/quote` validates the vehicle, pickup and return branches, date range, options, and promotion. Price, options, and refundable deposit return as integer minor units.
+- Quotes and booking requests accept either `vehicle_id` or `class_category_id`. Class requests require owner opt-in for the category and assign a specific vehicle at the requested pickup branch. The service chooses the lowest daily-rate available candidate, with vehicle ID as the tie breaker. Booking locks and availability checks cover the assigned vehicle. If the total or deposit differs from the accepted quote, submission returns HTTP 409.
 - `POST /customer/bookings` requires the quote inputs, a contact phone, `payment_method`, `terms_accepted`, `expected_total`, `expected_deposit`, and a UUID `request_key`. Repeat the same UUID and input after a network failure to retrieve the prior booking.
 - Dates use `YYYY-MM-DDTHH:mm` in the business timezone. Each physical vehicle has a half-open occupancy interval `[start, end)` with the preparation buffer appended.
 - A one-way reservation requires active pickup and return branches. A vehicle moves to the return branch at recorded check-in. Commitments at the previous location block conflicting one-way requests, and a booked relocation blocks later commitments at the original branch.

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
 import { BranchServiceFields, branchServiceValues } from './BranchDetails'
+import { useCommerceCopy } from './commerceCopy'
 import { DocumentPanel } from './DocumentPanel'
 import type { Booking, Branch, Category, Content, Page, Quote, RentalOption, User, Vehicle } from './types'
 import { ErrorBox, Field, Loading, money, nice, Paging, Select, Status } from './ui'
@@ -206,6 +207,7 @@ const settingsSections = ['branches', 'categories', 'options', 'employees'] as c
 type Section = typeof settingsSections[number]
 
 export function StaffSettings() {
+  const label = useCommerceCopy()
   const [params, setParams] = useSearchParams()
   const section = settingsSections.find(item => item === params.get('section')) || 'branches'
   const editing = Number(params.get('entry')) || null
@@ -227,7 +229,7 @@ export function StaffSettings() {
     const strings = Object.fromEntries(form)
     if (section === 'branches') save.mutate({ name: text(form, 'name'), city: text(form, 'city'), address: text(form, 'address'),
       latitude: nullable(form, 'latitude'), longitude: nullable(form, 'longitude'), active: form.has('active'), ...branchServiceValues(form) })
-    if (section === 'categories') save.mutate(strings)
+    if (section === 'categories') save.mutate({ name: text(form, 'name'), class_reservations: form.has('class_reservations') })
     if (section === 'options') save.mutate({ ...strings, category_id: integer(form, 'category_id'), price: minor(form, 'price'), per_day: form.has('per_day'), active: form.has('active') })
     if (section === 'employees') save.mutate({ ...strings, branch_id: integer(form, 'branch_id'), ...(editing ? { active: form.has('active') } : {}) })
   }
@@ -253,6 +255,7 @@ export function StaffSettings() {
             <BranchServiceFields branch={branch} />
             <label className="check-line"><input type="checkbox" name="active" defaultChecked={branch?.active ?? true} />Active agency</label>
           </>}
+          {section === 'categories' && <label className="check-line"><input type="checkbox" name="class_reservations" defaultChecked={category?.class_reservations} />{label('classEnabled')}</label>}
           {section === 'options' && <>
             <Field label="Price"><input type="number" name="price" min="0" step=".01" defaultValue={option ? option.price / 100 : ''} required /></Field>
             <Field label="Category"><Select name="category_id" defaultValue={option?.category_id ?? ''}><option value="">Every category</option>{config.categories.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>

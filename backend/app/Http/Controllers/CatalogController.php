@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\BookingRequest;
 use App\Models\Branch;
 use App\Models\Vehicle;
 use App\Services\Availability;
@@ -105,7 +106,8 @@ class CatalogController extends Controller
     public function estimate(Request $request, Bookings $bookings)
     {
         return $bookings->estimate($request->validate([
-            'vehicle_id' => 'required|integer|min:1', 'branch_id' => 'required|integer|min:1',
+            ...BookingRequest::VEHICLE_SELECTION,
+            'branch_id' => 'required|integer|min:1',
             'return_branch_id' => 'required|integer|min:1', 'starts_at' => 'required|string|size:16', 'ends_at' => 'required|string|size:16',
             'options' => 'sometimes|array|list|max:12', 'options.*' => 'required|integer|min:1|distinct',
             'coupon' => 'nullable|alpha_dash:ascii|max:32',

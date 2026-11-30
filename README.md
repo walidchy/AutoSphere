@@ -24,6 +24,8 @@ For a fresh installation outside demo mode, set `AUTOSPHERE_DEMO=false`, run mig
 
 Run `php artisan autosphere:check` in the backend to confirm the database, migration tables, cache, sessions, queues, and private storage. Hosted card and SMTP credentials are optional for the local demo. See [payment setup](docs/PAYMENTS.md) and [deployment configuration](docs/DEPLOYMENT.md).
 
+The synthetic Compact category supports class reservations. The owner can enable or disable other categories in Business settings. A class reservation assigns an available vehicle at the pickup branch when the request is saved.
+
 ## Daily startup
 
 Run these in separate terminals.

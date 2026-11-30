@@ -192,7 +192,7 @@ class AdminController extends Controller
     public function category(Request $request, ?int $id = null)
     {
         Access::roles($request->user(), []);
-        $data = $request->validate(['name' => 'required|string|max:80']);
+        $data = $request->validate(['name' => 'required|string|max:80', 'class_reservations' => 'sometimes|boolean']);
         $data['slug'] = Str::slug($data['name']);
         abort_if($data['slug'] === '', 422, 'Enter a category name that can be used in a URL.');
         abort_if(DB::table('categories')->where('slug', $data['slug'])->when($id, fn ($q) => $q->where('id', '!=', $id))->exists(), 422, 'The category already exists.');
