@@ -52,6 +52,17 @@ final class StripeGateway implements CardGateway
         ], ['idempotency_key' => 'autosphere-refund-'.$refund->id])->toArray());
     }
 
+    public function closeCheckout(object $checkout): array
+    {
+        $client = $this->client();
+        $session = $this->request(fn () => $client->checkout->sessions->retrieve($checkout->session_id)->toArray());
+        if (($session['status'] ?? '') === 'open') {
+            return $this->request(fn () => $client->checkout->sessions->expire($checkout->session_id, [],
+                ['idempotency_key' => 'autosphere-expire-'.$checkout->id])->toArray());
+        }
+        return $session;
+    }
+
     private function client(): StripeClient
     {
         abort_unless($this->mode(), 503, 'Online card payments are disabled.');

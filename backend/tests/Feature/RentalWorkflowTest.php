@@ -73,6 +73,20 @@ class RentalWorkflowTest extends TestCase
         $this->postJson('/api/v1/catalog/quote', [...$quote, 'starts_at' => '2027-02-31T10:00'])->assertUnprocessable();
     }
 
+    public function test_optional_hourly_pricing_uses_whole_hours_and_daily_packs(): void
+    {
+        $this->vehicle->update(['hourly_rate' => 5000]);
+        $input = $this->rental('+1 day', '+2 days');
+        $pickup = RentalDates::parse($input['starts_at'], 'starts_at')->setTimezone(config('autosphere.timezone'));
+        $short = [...$input, 'ends_at' => $pickup->addMinutes(75)->format('Y-m-d\TH:i')];
+        $this->postJson('/api/v1/catalog/quote', $short)->assertOk()->assertJsonPath('hours', 2)->assertJsonPath('total', 10000);
+        $mixed = [...$input, 'ends_at' => $pickup->addHours(25)->format('Y-m-d\TH:i')];
+        $this->postJson('/api/v1/catalog/quote', $mixed)->assertOk()->assertJsonPath('hours', 25)
+            ->assertJsonPath('total', 40000);
+        $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', [...$short, 'expected_total' => 10000])
+            ->assertCreated()->assertJsonPath('price_snapshot.hours', 2);
+    }
+
     public function test_staff_can_complete_handover_return_and_invoice_with_separate_deposit(): void
     {
         $id = $this->actingAs($this->customer)
@@ -123,6 +137,7 @@ class RentalWorkflowTest extends TestCase
         $this->artisan('fleet:expire-holds')->assertSuccessful();
         $this->assertDatabaseHas('bookings', ['id' => $id, 'status' => 'expired']);
         $this->assertDatabaseMissing('allocations', ['booking_id' => $id]);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $this->customer->id, 'type' => 'booking_status']);
         $this->postJson('/api/v1/customer/bookings', [...$adjacent, 'request_key' => Str::uuid()->toString()])->assertCreated();
     }
 
@@ -283,6 +298,17 @@ class RentalWorkflowTest extends TestCase
         ])->assertOk();
     }
 
+    public function test_pickup_reminder_is_recorded_only_once_for_a_scheduled_pickup(): void
+    {
+        $id = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $this->rental('+1 hour', '+1 day'))
+            ->assertCreated()->json('id');
+        $this->actingAs($this->owner);
+        $this->action($id, 'confirmed')->assertOk();
+        $this->artisan('fleet:notify-pickups')->assertSuccessful();
+        $this->artisan('fleet:notify-pickups')->assertSuccessful();
+        $this->assertSame(1, DB::table('notifications')->where('type', 'pickup_reminder')->where('notifiable_id', $this->customer->id)->count());
+    }
+
     public function test_signed_card_settlement_and_refunds_are_idempotent_and_branch_scoped(): void
     {
         config(['card.webhook_secret' => 'whsec_local_fixture_only']);
@@ -300,7 +326,7 @@ class RentalWorkflowTest extends TestCase
             {
                 $this->starts++;
                 return [
-                    'id' => 'cs_test_rental', 'url' => 'https://checkout.stripe.com/c/pay/test',
+                    'id' => $this->starts === 1 ? 'cs_test_rental' : 'cs_test_rental_'.$this->starts, 'url' => 'https://checkout.stripe.com/c/pay/test',
                     'client_reference_id' => $checkout->id, 'metadata' => ['autosphere_checkout' => $checkout->id],
                     'currency' => 'mad', 'amount_total' => $checkout->amount, 'livemode' => false,
                 ];
@@ -311,6 +337,13 @@ class RentalWorkflowTest extends TestCase
                 $this->refunds++;
                 return ['id' => 're_test_rental', 'payment_intent' => $checkout->payment_intent, 'currency' => 'mad',
                     'amount' => $refund->amount, 'status' => 'pending'];
+            }
+
+            public function closeCheckout(object $checkout): array
+            {
+                return ['id' => $checkout->session_id, 'status' => 'expired', 'client_reference_id' => $checkout->id,
+                    'metadata' => ['autosphere_checkout' => $checkout->id], 'currency' => 'mad',
+                    'amount_total' => $checkout->amount, 'livemode' => false];
             }
         };
         $this->app->instance(CardGateway::class, $gateway);
@@ -362,6 +395,11 @@ class RentalWorkflowTest extends TestCase
         $this->stripeWebhook([...$refundEvent, 'id' => 'evt_refund_again'])->assertNoContent();
         $this->assertDatabaseCount('payments', 2);
         $this->actingAs($this->customer)->getJson($path.'/payments')->assertOk()->assertJsonPath('balance', 6000);
+        $this->postJson($path.'/checkout')->assertOk();
+        $this->postJson($path.'/checkout/cancel')->assertOk()->assertJsonPath('status', 'expired');
+        $this->postJson($path.'/checkout/cancel')->assertOk()->assertJsonPath('status', 'closed');
+        $this->assertDatabaseHas('card_checkouts', ['session_id' => 'cs_test_rental_2', 'status' => 'expired']);
+        $this->assertDatabaseCount('payments', 2);
     }
 
     private function stripeWebhook(array $event, bool $valid = true, int $timestampOffset = 0)

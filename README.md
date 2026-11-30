@@ -22,6 +22,8 @@ The demo includes fictional branches, 54 vehicles, rental history, and accounts.
 
 For a fresh installation outside demo mode, set `AUTOSPHERE_DEMO=false`, run migrations without seeding, and provision the first owner with `php artisan autosphere:create-owner`.
 
+Run `php artisan autosphere:check` in the backend to confirm the database, migration tables, cache, sessions, queues, and private storage. Hosted card and SMTP credentials are optional for the local demo. See [payment setup](docs/PAYMENTS.md) and [deployment configuration](docs/DEPLOYMENT.md).
+
 ## Daily startup
 
 Run these in separate terminals.

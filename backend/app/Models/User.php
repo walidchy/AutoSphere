@@ -12,7 +12,7 @@ class User extends Authenticatable
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable;
 
-    protected $attributes = ['role' => 'customer'];
+    protected $attributes = ['role' => 'customer', 'active' => true];
 
     /**
      * The attributes that are mass assignable.
@@ -47,6 +47,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'email_updates' => 'boolean',
+            'active' => 'boolean',
         ];
     }
 }

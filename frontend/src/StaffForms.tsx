@@ -22,7 +22,7 @@ function VehicleEditor({ vehicle, done }: { vehicle?: Vehicle; done: () => void 
         branch_id: integer(form, 'branch_id'), category_id: integer(form, 'category_id'), reference: text(form, 'reference'), slug: text(form, 'slug'),
         brand: text(form, 'brand'), model: text(form, 'model'), year: integer(form, 'year'), condition: text(form, 'condition'),
         transmission: nullable(form, 'transmission'), fuel: nullable(form, 'fuel'), seats: integer(form, 'seats'), mileage: integer(form, 'mileage'),
-        daily_rate: minor(form, 'daily_rate'), weekly_rate: minor(form, 'weekly_rate'), monthly_rate: minor(form, 'monthly_rate'), sale_price: minor(form, 'sale_price'),
+        daily_rate: minor(form, 'daily_rate'), hourly_rate: minor(form, 'hourly_rate'), weekly_rate: minor(form, 'weekly_rate'), monthly_rate: minor(form, 'monthly_rate'), sale_price: minor(form, 'sale_price'),
         deposit: minor(form, 'deposit'), buffer_minutes: integer(form, 'buffer_minutes'),
         published: form.has('published'), featured: form.has('featured'), image: nullable(form, 'image'), description: nullable(form, 'description'),
       },
@@ -51,7 +51,7 @@ function VehicleEditor({ vehicle, done }: { vehicle?: Vehicle; done: () => void 
         <Field label="Condition"><Select name="condition" defaultValue={vehicle?.condition || 'used'}><option value="used">Used</option><option value="new">New</option></Select></Field>
         <Field label="Mileage (km)"><input name="mileage" type="number" min="0" max="3000000" defaultValue={vehicle?.mileage ?? 0} required /></Field>
         <Field label="Seats"><input name="seats" type="number" min="1" max="100" defaultValue={vehicle?.seats ?? ''} /></Field>
-        {([['daily_rate', 'Daily rental'], ['weekly_rate', 'Weekly rental'], ['monthly_rate', 'Monthly rental'], ['sale_price', 'Sale price'], ['deposit', 'Refundable deposit']] as const).map(([key, label]) =>
+        {([['daily_rate', 'Daily rental'], ['hourly_rate', 'Hourly rental (optional)'], ['weekly_rate', 'Weekly rental'], ['monthly_rate', 'Monthly rental'], ['sale_price', 'Sale price'], ['deposit', 'Refundable deposit']] as const).map(([key, label]) =>
           <Field key={key} label={label + ' (' + (meta?.currency || 'MAD') + ')'}><input type="number" name={key} min={key === 'deposit' ? '0' : '.01'} step=".01" required={key === 'deposit'} defaultValue={vehicle?.[key] == null ? key === 'deposit' ? 0 : '' : Number(vehicle[key]) / 100} /></Field>)}
         <Field label="Preparation buffer (minutes)"><input name="buffer_minutes" type="number" min="0" max="1440" defaultValue={vehicle?.buffer_minutes ?? 0} required /></Field>
       </div>
@@ -200,7 +200,9 @@ export function StaffSettings() {
   const client = useQueryClient()
   const result = useQuery({ queryKey: ['staff', 'configuration'], queryFn: () => api<Config>('/staff/configuration') })
   const save = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api('/staff/' + section + (editing ? '/' + editing : ''), { method: 'POST', body }),
+    mutationFn: (body: Record<string, unknown>) => api('/staff/' + section + (editing ? '/' + editing : ''), {
+      method: section === 'employees' && editing ? 'PUT' : 'POST', body,
+    }),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ['staff', 'configuration'] }); void client.invalidateQueries({ queryKey: ['meta'] }) },
   })
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -210,23 +212,24 @@ export function StaffSettings() {
     if (section === 'branches') save.mutate({ ...strings, latitude: nullable(form, 'latitude'), longitude: nullable(form, 'longitude'), active: form.has('active') })
     if (section === 'categories') save.mutate(strings)
     if (section === 'options') save.mutate({ ...strings, category_id: integer(form, 'category_id'), price: minor(form, 'price'), per_day: form.has('per_day'), active: form.has('active') })
-    if (section === 'employees') save.mutate({ ...strings, branch_id: integer(form, 'branch_id') })
+    if (section === 'employees') save.mutate({ ...strings, branch_id: integer(form, 'branch_id'), ...(editing ? { active: form.has('active') } : {}) })
   }
   const config = result.data
   const branch = config?.branches.find(item => item.id === editing)
   const category = config?.categories.find(item => item.id === editing)
   const option = config?.options.find(item => item.id === editing)
+  const employee = config?.employees.find(item => item.id === editing)
   return <><div className="page-heading"><h1>Business settings</h1><p>Configure branches, listing categories, rental extras, and staff access.</p></div>
     <div className="segmented">{(['branches', 'categories', 'options', 'employees'] as const).map(item => <button className={section === item ? 'selected' : ''} aria-pressed={section === item} key={item} onClick={() => { setSection(item); setEditing(null); save.reset() }}>{nice(item)}</button>)}</div>
     {result.isPending ? <Loading /> : <ErrorBox error={result.error} />}
     {config && <div className="operation-grid section-actions">
       <section className="surface"><h2>{nice(section)}</h2><div className="account-entries">
-        {config[section].map(item => <article key={item.id}><div><strong>{item.name}</strong>{'email' in item && <small>{item.email} · {nice(item.role)}</small>}</div>
-          {section !== 'employees' && <button className="text-button" onClick={() => { setEditing(item.id); save.reset() }}>Edit</button>}</article>)}
+        {config[section].map(item => <article key={item.id}><div><strong>{item.name}</strong>{'email' in item && <small>{item.email} · {nice(item.role)}{item.active ? '' : ' · Inactive'}</small>}</div>
+          {(!('role' in item) || item.role !== 'owner') && <button className="text-button" onClick={() => { setEditing(item.id); save.reset() }}>Edit</button>}</article>)}
       </div></section>
       <section className="surface"><div className="section-head"><h2>{editing ? 'Edit entry' : 'Add entry'}</h2>{editing && <button className="text-button" onClick={() => { setEditing(null); save.reset() }}>Add new</button>}</div>
         <form className="stack" key={section + editing + (save.isSuccess ? String(save.submittedAt) : '')} onSubmit={submit}>
-          <Field label="Name"><input name="name" maxLength={100} defaultValue={branch?.name || category?.name || option?.name || ''} required /></Field>
+          <Field label="Name"><input name="name" maxLength={100} defaultValue={branch?.name || category?.name || option?.name || employee?.name || ''} required /></Field>
           {section === 'branches' && <>
             <Field label="City"><input name="city" defaultValue={branch?.city} required /></Field><Field label="Address"><input name="address" defaultValue={branch?.address} required /></Field>
             <div className="form-grid"><Field label="Latitude"><input type="number" step="any" name="latitude" defaultValue={branch?.latitude ?? ''} /></Field><Field label="Longitude"><input type="number" step="any" name="longitude" defaultValue={branch?.longitude ?? ''} /></Field></div>
@@ -238,9 +241,11 @@ export function StaffSettings() {
             <label className="check-line"><input type="checkbox" name="per_day" defaultChecked={option?.per_day} />Bill per day</label><label className="check-line"><input type="checkbox" name="active" defaultChecked={option?.active ?? true} />Active option</label>
           </>}
           {section === 'employees' && <>
-            <Field label="Email"><input type="email" name="email" required /></Field><Field label="Initial password"><input type="password" name="password" autoComplete="new-password" minLength={12} maxLength={128} required /></Field>
-            <Field label="Role"><Select name="role">{config.roles.filter(role => role !== 'owner').map(role => <option value={role} key={role}>{nice(role)}</option>)}</Select></Field>
-            <Field label="Branch"><Select name="branch_id"><option value="">Select a branch</option>{config.branches.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
+            <Field label="Email"><input type="email" name="email" defaultValue={employee?.email} readOnly={!!employee} required /></Field>
+            <Field label={employee ? 'New password (optional)' : 'Initial password'}><input type="password" name="password" autoComplete="new-password" minLength={12} maxLength={128} required={!employee} /></Field>
+            <Field label="Role"><Select name="role" defaultValue={employee?.role}>{config.roles.filter(role => role !== 'owner').map(role => <option value={role} key={role}>{nice(role)}</option>)}</Select></Field>
+            <Field label="Branch"><Select name="branch_id" defaultValue={employee?.branch_id ?? ''}><option value="">Select a branch</option>{config.branches.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
+            {employee && <label className="check-line"><input type="checkbox" name="active" defaultChecked={employee.active} />Account active</label>}
           </>}
           <ErrorBox error={save.error} />{save.isSuccess && <p className="notice success" role="status">Saved.</p>}<button className="button primary" disabled={save.isPending}>Save entry</button>
         </form>

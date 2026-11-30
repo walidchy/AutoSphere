@@ -20,7 +20,7 @@ class AccountRecoveryController extends Controller
         $this->normalizeEmail($request);
         $data = $request->validate(['email' => 'required|email|max:254']);
         abort_unless(CustomerUpdates::mailEnabled(), 503, 'Password recovery email is unavailable.');
-        Password::sendResetLink($data, function (User $user, string $token) {
+        Password::sendResetLink([...$data, 'active' => true], function (User $user, string $token) {
             $url = rtrim(config('card.frontend_url'), '/').'/reset-password#'.http_build_query(['email' => $user->email, 'token' => $token]);
             $user->notify((new AccountSecurityMail('reset_password', $url))->locale($user->locale));
         });
@@ -36,7 +36,7 @@ class AccountRecoveryController extends Controller
         ]);
         $status = DB::transaction(function () use ($data) {
             User::where('email', $data['email'])->lockForUpdate()->first();
-            return Password::reset($data, function (User $user, string $password) {
+            return Password::reset([...$data, 'active' => true], function (User $user, string $password) {
                 $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
                 if (config('session.driver') === 'database') {
                     DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $user->id)->delete();
@@ -72,7 +72,7 @@ class AccountRecoveryController extends Controller
         $user = User::findOrFail($id);
         abort_unless(hash_equals(sha1($user->email), $hash), 403);
         User::whereKey($id)->where('email', $user->email)->whereNull('email_verified_at')->update(['email_verified_at' => now()]);
-        return redirect('/sign-in?verified=1');
+        return redirect(rtrim(config('card.frontend_url'), '/').'/sign-in?verified=1');
     }
 
     private function normalizeEmail(Request $request): void

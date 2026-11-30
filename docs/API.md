@@ -26,6 +26,7 @@ An SPA hosted on the configured first-party origin requests `GET /sanctum/csrf-c
 - The customer can list, view, cancel eligible bookings, and access their invoice at `/customer/bookings/{id}/invoice`. Staff use corresponding scoped `/staff/bookings` routes.
 - Staff transition and transaction actions use `POST /staff/bookings/{id}/transition` and `POST /staff/bookings/{id}/payments`. Transaction writes require a UUID idempotency key.
 - `GET /customer/bookings/{id}/payments` reads scoped payment and refund history. `POST /customer/bookings/{id}/checkout` starts or resumes hosted Checkout for the outstanding rental balance when configured. `/webhooks/stripe` validates the provider’s signing header against the raw request. See [Payments](PAYMENTS.md).
+- `POST /customer/bookings/{id}/checkout/cancel` requests expiry and releases the outstanding checkout only after provider confirmation.
 - Account holders can read or mark their own notifications under `/account/notifications`. Account security uses scoped profile updates, signed verification links, and single-use password recovery.
 
 ## Sales and operations
@@ -37,6 +38,7 @@ An SPA hosted on the configured first-party origin requests `GET /sanctum/csrf-c
 - The support desk supports customer and branch-scoped ticket conversations and closure.
 - Scoped sales payment history is available under each sale. Staff record deposits, balances, and approved refunds, and customers can download their transaction receipts. Final sale requires a settled balance.
 - Staff can manage inventory, date blocks, branches, categories, rental extras, and employees through the scoped staff routes.
+- `PUT /staff/employees/{id}` changes staff access and revokes sessions when access changes. `GET /staff/audit` is owner-only and supports action prefix, branch, date, and pagination filters.
 - `/staff/site` reads or updates structured homepage copy as a draft or publication.
 - `/staff/finance` reads scoped recorded transactions and totals. Add `format=csv` for a transaction export.
 - `/staff/expenses` creates and reviews operating costs. Approved expenses enter finance summaries.

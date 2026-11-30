@@ -32,6 +32,8 @@ const labels = {
   base: ["Base rental","Tarif de base","سعر الاستئجار الأساسي"],
   day: ["day","jour","يوم"],
   days: ["days","jours","أيام"],
+  hour: ["hour","heure","ساعة"],
+  hours: ["hours","heures","ساعات"],
   rentalTotal: ["Rental total","Total de la location","إجمالي الاستئجار"],
   deposit: ["Refundable deposit","Dépôt remboursable","الوديعة القابلة للاسترداد"],
   distance: ["Included distance","Kilométrage inclus","المسافة المشمولة"],

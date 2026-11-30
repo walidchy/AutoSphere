@@ -85,6 +85,7 @@ class DatabaseSeeder extends Seeder
                     'year' => $i === 1 ? 2015 : 2022 + $i % 4, 'condition' => $i % 5 === 4 ? 'new' : 'used',
                     'transmission' => $transmission, 'fuel' => $fuel, 'seats' => $seats, 'mileage' => $i % 5 === 4 ? 15 : 5800 + $i * 567,
                     'daily_rate' => $i % 8 === 7 ? null : $rate, 'weekly_rate' => $rate * 6, 'monthly_rate' => $rate * 23,
+                    'hourly_rate' => $category === 'bicycles' && $i % 8 !== 7 ? 2000 : null,
                     'sale_price' => $i % 7 === 6 ? null : $sale, 'deposit' => $rate * 2, 'buffer_minutes' => $i < 3 ? 60 : 0,
                     'status' => 'available', 'published' => true, 'featured' => $i < 3,
                     'image' => $image ? '/images/'.$image.'.webp' : null,

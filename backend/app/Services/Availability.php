@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Booking;
 use App\Models\Vehicle;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,13 @@ final class Availability
         $holds = DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('expires_at', '<=', now())->get();
         foreach ($holds as $hold) {
             if ($hold->booking_id) {
-                \App\Models\Booking::whereKey($hold->booking_id)->where('status', 'pending_confirmation')->update(['status' => 'expired']);
+                $booking = Booking::whereKey($hold->booking_id)->where('status', 'pending_confirmation')->lockForUpdate()->first();
+                if ($booking) {
+                    $booking->update(['status' => 'expired']);
+                    CustomerUpdates::record($booking->user_id, 'booking_status', [
+                        'section' => 'booking', 'id' => $booking->id, 'reference' => $booking->reference, 'status' => 'expired',
+                    ]);
+                }
             }
             DB::table('allocations')->where('id', $hold->id)->delete();
         }

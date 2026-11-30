@@ -21,7 +21,7 @@ class SessionController extends Controller
             'locale' => ['sometimes', 'in:en,fr,ar'],
         ]);
         $user = User::create($data)->refresh();
-        Auth::login($user);
+        Auth::guard('web')->login($user);
         $request->session()->regenerate();
         AccountRecoveryController::sendVerification($user);
         return response()->json($user, 201);
@@ -33,11 +33,11 @@ class SessionController extends Controller
             $request->merge(['email' => strtolower($request->input('email'))]);
         }
         $credentials = $request->validate(['email' => 'required|email|max:254', 'password' => 'required|string|max:128']);
-        if (!Auth::attempt($credentials)) {
+        if (!Auth::guard('web')->attempt([...$credentials, 'active' => true])) {
             throw ValidationException::withMessages(['email' => 'Check your email address and password.']);
         }
         $request->session()->regenerate();
-        return response()->json($request->user());
+        return response()->json(Auth::guard('web')->user());
     }
 
     public function logout(Request $request)

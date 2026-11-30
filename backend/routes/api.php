@@ -40,7 +40,7 @@ Route::prefix('v1')->group(function () {
         Route::get('reviews', [ReviewController::class, 'published']);
     });
 
-    Route::middleware(['auth:sanctum', 'throttle:account'])->group(function () {
+    Route::middleware(['auth:sanctum', \App\Http\Middleware\RequireActiveAccount::class, 'throttle:account'])->group(function () {
         Route::get('auth/me', fn (Request $request) => $request->user());
         Route::patch('auth/profile', [ProfileController::class, 'update']);
         Route::post('auth/password', [ProfileController::class, 'password'])->middleware('throttle:login');
@@ -53,6 +53,7 @@ Route::prefix('v1')->group(function () {
             Route::get('bookings/{booking}/invoice', [BookingController::class, 'invoice']);
             Route::get('bookings/{booking}/payments', [CardController::class, 'history']);
             Route::post('bookings/{booking}/checkout', [CardController::class, 'start'])->middleware('throttle:quote');
+            Route::post('bookings/{booking}/checkout/cancel', [CardController::class, 'cancel'])->middleware('throttle:quote');
             Route::get('bookings/{booking}/documents', [DocumentsController::class, 'bookingIndex']);
             Route::post('bookings/{booking}/review', [ReviewController::class, 'create'])->middleware('throttle:lead');
             Route::get('documents/{document}', [DocumentsController::class, 'download'])->whereNumber('document');
@@ -96,6 +97,8 @@ Route::prefix('v1')->group(function () {
             Route::post('categories/{id?}', [AdminController::class, 'category'])->whereNumber('id');
             Route::post('options/{id?}', [AdminController::class, 'option'])->whereNumber('id');
             Route::post('employees', [AdminController::class, 'employee']);
+            Route::put('employees/{id}', [AdminController::class, 'updateEmployee'])->whereNumber('id');
+            Route::get('audit', [AdminController::class, 'audit']);
             Route::get('site', [AdminController::class, 'site']);
             Route::put('site', [AdminController::class, 'updateSite']);
             Route::get('content', [ContentController::class, 'index']);

@@ -127,7 +127,7 @@ class AdminController extends Controller
             'branches' => DB::table('branches')->orderBy('id')->get(),
             'categories' => DB::table('categories')->orderBy('name')->get(),
             'options' => DB::table('rental_options')->orderBy('name')->get(),
-            'employees' => User::whereIn('role', Access::ROLES)->orderBy('name')->get(['id','name','email','role','branch_id']),
+            'employees' => User::whereIn('role', Access::ROLES)->orderBy('name')->get(['id', 'name', 'email', 'role', 'branch_id', 'active']),
             'roles' => Access::ROLES,
         ];
     }
@@ -190,6 +190,57 @@ class AdminController extends Controller
             Audit::record($request->user(), 'employee.created', 'employee', $user->id, $user->branch_id);
             return response()->json($user, 201);
         });
+    }
+
+    public function updateEmployee(Request $request, int $id)
+    {
+        $actor = $request->user();
+        Access::roles($actor, []);
+        $data = $request->validate([
+            'name' => 'required|string|max:100',
+            'role' => ['required', \Illuminate\Validation\Rule::in(array_diff(Access::ROLES, ['owner']))],
+            'branch_id' => 'required_unless:role,content_manager|nullable|integer|exists:branches,id',
+            'active' => 'required|boolean',
+            'password' => ['nullable', 'string', 'max:128', Password::min(12)],
+        ]);
+        if (empty($data['password'])) {
+            unset($data['password']);
+        }
+        return DB::transaction(function () use ($actor, $id, $data) {
+            $user = User::whereIn('role', array_diff(Access::ROLES, ['owner']))->lockForUpdate()->findOrFail($id);
+            $old = $user->only(['role', 'branch_id', 'active']);
+            $user->forceFill($data);
+            $revoke = $user->isDirty(['role', 'branch_id', 'active', 'password']);
+            if ($revoke) {
+                $user->remember_token = Str::random(60);
+            }
+            $user->save();
+            if ($revoke && config('session.driver') === 'database') {
+                DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $user->id)->delete();
+            }
+            Audit::record($actor, 'employee.updated', 'employee', $user->id, $user->branch_id, [
+                'from' => $old, 'to' => $user->only(['role', 'branch_id', 'active']), 'access_revoked' => $revoke,
+            ]);
+            return $user;
+        }, 3);
+    }
+
+    public function audit(Request $request)
+    {
+        Access::roles($request->user(), []);
+        $filters = $request->validate([
+            'action' => 'sometimes|regex:/^[a-z0-9._]+$/|max:50', 'branch' => 'sometimes|integer|exists:branches,id',
+            'from' => 'sometimes|date_format:Y-m-d', 'to' => 'sometimes|date_format:Y-m-d|after_or_equal:from',
+        ]);
+        return DB::table('audit_events')->leftJoin('users', 'users.id', '=', 'audit_events.user_id')
+            ->leftJoin('branches', 'branches.id', '=', 'audit_events.branch_id')
+            ->when($filters['action'] ?? null, fn ($q, $action) => $q->where('audit_events.action', 'like', addcslashes($action, '\_%').'%'))
+            ->when($filters['branch'] ?? null, fn ($q, $branch) => $q->where('audit_events.branch_id', $branch))
+            ->when($filters['from'] ?? null, fn ($q, $from) => $q->whereDate('audit_events.created_at', '>=', $from))
+            ->when($filters['to'] ?? null, fn ($q, $to) => $q->whereDate('audit_events.created_at', '<=', $to))
+            ->orderByDesc('audit_events.created_at')->orderByDesc('audit_events.id')
+            ->paginate(30, ['audit_events.id', 'audit_events.action', 'audit_events.subject', 'audit_events.subject_id',
+                'audit_events.created_at', 'users.name as actor', 'branches.name as branch']);
     }
 
     public function site(Request $request)
