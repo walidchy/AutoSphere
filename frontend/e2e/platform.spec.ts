@@ -77,17 +77,20 @@ test('customer request, owner handover and return, invoice, maintenance, and CMS
   await capture(page, 'customer-overview')
 
   const metadata = await page.request.get('/api/v1/catalog/meta')
-  const offset: number = (await metadata.json()).utc_offset_seconds
+  const business = await metadata.json()
+  const offset: number = business.utc_offset_seconds
   const pickup = new Date(Date.now() + 15 * 60_000)
   const dropoff = new Date(pickup.getTime() + 24 * 60 * 60_000)
+  const destination = business.branches.at(-1)
   const results = await page.request.get('/api/v1/catalog?' + new URLSearchParams({
-    q: 'Porsche', mode: 'rent', starts_at: date(pickup, offset), ends_at: date(dropoff, offset),
+    q: 'Porsche', mode: 'rent', return_branch: String(destination.id), starts_at: date(pickup, offset), ends_at: date(dropoff, offset),
   }))
   expect(results.ok()).toBeTruthy()
-  const vehicle = (await results.json()).data[0]
+  const vehicle = (await results.json()).data.find((item: { branch_id: number }) => item.branch_id !== destination.id)
   expect(vehicle).toBeTruthy()
   await page.goto('/vehicle/' + vehicle.slug)
   await expect(page.getByRole('heading', { name: 'Porsche 718 Spyder' })).toBeVisible()
+  await page.getByLabel('Return branch').selectOption(String(destination.id))
   await capture(page, 'vehicle-details')
   await page.getByLabel(/^Pickup ·/).fill(date(pickup, offset))
   await page.getByLabel('Return time').fill(date(dropoff, offset))
@@ -103,7 +106,12 @@ test('customer request, owner handover and return, invoice, maintenance, and CMS
   await expect(page.getByRole('heading', { name: 'Request received' })).toBeVisible()
   await page.getByRole('link', { name: 'View reservation' }).click()
   await expect(page.getByText('Pending confirmation', { exact: true })).toBeVisible()
+  await expect(page.getByText(destination.name, { exact: true })).toBeVisible()
   const bookingId = page.url().split('/').at(-1)
+  await page.getByRole('link', { name: 'Notifications', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Reservation received', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Mark all as read' }).click()
+  await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0)
 
   await page.goto('/vehicle/porsche-718-spyder-as-v001?mode=buy')
   await page.getByLabel('I want to').selectOption('test_drive')

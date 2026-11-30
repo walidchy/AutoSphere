@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Access;
 use App\Services\Audit;
+use App\Services\CustomerUpdates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -55,6 +56,9 @@ class SupportController extends Controller
             $id = DB::table('support_replies')->insertGetId([...$data, 'support_ticket_id' => $record->id,
                 'user_id' => $request->user()->id, 'from_staff' => $staff, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('support_tickets')->where('id', $record->id)->update(['status' => $staff ? 'answered' : 'open', 'updated_at' => now()]);
+            if ($staff) {
+                CustomerUpdates::record($locked->user_id, 'support_reply', ['section' => 'support', 'id' => $record->id]);
+            }
             return response()->json(['id' => $id], 201);
         }, 3);
     }

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\CardGateway;
+use App\Services\StripeGateway;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -9,6 +11,11 @@ use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->bind(CardGateway::class, StripeGateway::class);
+    }
+
     public function boot(): void
     {
         RateLimiter::for('login', fn (Request $request) => [
@@ -16,6 +23,8 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(8)->by('account:'.hash('sha256', strtolower(is_string($request->input('email')) ? $request->input('email') : '')).'|'.$request->ip()),
         ]);
         RateLimiter::for('registration', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
+        RateLimiter::for('account-mail', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
+        RateLimiter::for('stripe', fn (Request $request) => Limit::perMinute(300)->by($request->ip()));
         RateLimiter::for('catalog', fn (Request $request) => Limit::perMinute(100)->by($request->ip()));
         RateLimiter::for('quote', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
         RateLimiter::for('newsletter', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));

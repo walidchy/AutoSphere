@@ -9,11 +9,13 @@ import { useLocale } from './locale'
 import { useShortlist } from './shortlist'
 import { useMeta, useSession } from './api'
 import { Loading } from './ui'
+import { CustomerInbox } from './AccountInbox'
 import { Profile, SupportList, SupportView } from './Support'
 import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
 
 const StaffFinance = lazy(() => import('./StaffFinance'))
 const Auth = lazy(() => import('./Auth').then(module => ({ default: module.Auth })))
+const PasswordRecovery = lazy(() => import('./PasswordRecovery'))
 const Offers = lazy(() => import('./Marketing').then(module => ({ default: module.Offers })))
 const StaffPromotions = lazy(() => import('./Marketing').then(module => ({ default: module.StaffPromotions })))
 const StaffExpenses = lazy(() => import('./Marketing').then(module => ({ default: module.StaffExpenses })))
@@ -90,10 +92,12 @@ export function App() {
       <Route path="pages/:slug" element={<EditorialPage kind="page" />} />
       <Route path="vehicle/:slug" element={<VehicleDetail />} /><Route path="favorites" element={<Saved />} /><Route path="compare" element={<Compare />} />
       <Route path="sign-in" element={<Auth key="sign-in" />} /><Route path="register" element={<Auth create key="register" />} />
+      <Route path="forgot-password" element={<PasswordRecovery key="forgot" />} /><Route path="reset-password" element={<PasswordRecovery reset key="reset" />} />
       <Route path="account" element={<AccountShell />}><Route index element={<AccountHome />} />
         <Route path="bookings" element={<BookingsList />} /><Route path="bookings/:id" element={<BookingView />} />
         <Route path="sales" element={<CustomerSales />} /><Route path="support" element={<SupportList />} />
         <Route path="support/:id" element={<SupportView />} /><Route path="profile" element={<Profile />} />
+        <Route path="notifications" element={<CustomerInbox />} />
       </Route>
       <Route path="staff" element={<StaffShell />}><Route index element={<StaffDashboard />} />
         <Route path="fleet" element={<RoleGate access={roles.fleet}><StaffFleet /></RoleGate>} />

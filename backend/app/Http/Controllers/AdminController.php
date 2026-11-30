@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\Access;
 use App\Services\Audit;
+use App\Services\Availability;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,6 +25,7 @@ class AdminController extends Controller
         }
         $vehicles = Access::scope(Vehicle::query(), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch));
         $bookings = Access::scope(Booking::query(), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch));
+        $returns = Access::scope(Booking::query(), $actor, 'return_branch_id')->when($branch, fn ($q) => $q->where('return_branch_id', $branch));
         $today = now();
         $upcoming = $today->copy()->addDays(7);
         $metrics = [
@@ -36,7 +38,7 @@ class AdminController extends Controller
             'pending' => (clone $bookings)->where('status', 'pending_confirmation')->whereExists(fn ($q) => $q->selectRaw('1')->from('allocations')
                 ->whereColumn('allocations.booking_id', 'bookings.id')->where('expires_at', '>', $today))->count(),
             'pickups' => (clone $bookings)->whereIn('status', ['confirmed', 'ready_for_pickup'])->whereBetween('starts_at', [$today, $upcoming])->count(),
-            'returns' => (clone $bookings)->whereIn('status', ['active_rental', 'confirmed', 'ready_for_pickup'])->whereBetween('ends_at', [$today, $upcoming])->count(),
+            'returns' => (clone $returns)->whereIn('status', ['active_rental', 'confirmed', 'ready_for_pickup'])->whereBetween('ends_at', [$today, $upcoming])->count(),
             'overdue' => (clone $bookings)->whereIn('status', ['active_rental', 'overdue'])->where('ends_at', '<', $today)->count(),
             'for_sale' => (clone $vehicles)->listed()->where('sale_price', '>', 0)->where('status', '!=', 'sale_reserved')->count(),
             'sold' => (clone $vehicles)->where('status', 'sold')->count(),
@@ -73,6 +75,16 @@ class AdminController extends Controller
             ->when($data['to'] ?? null, fn ($q, $to) => $q->where('spent_on', '<=', $to));
         $rentalNet = (int) ($types['rental_payment'] ?? 0) - (int) ($types['rental_refund'] ?? 0);
         $approvedExpenses = (int) $expenses->sum('amount');
+        $saleLedger = Access::scope(DB::table('sale_payments')->join('sales', 'sales.id', '=', 'sale_payments.sale_id'), $actor, 'sales.branch_id')
+            ->where('sale_payments.currency', config('autosphere.currency'))->when($branch, fn ($q) => $q->where('sales.branch_id', $branch));
+        $saleDeposits = (int) (clone $saleLedger)->where('sales.status', 'reserved')
+            ->selectRaw("coalesce(sum(case when sale_payments.type = 'refund' then -amount else amount end), 0) as total")->first()->total;
+        $sales = (clone $saleLedger)->whereIn('sales.status', ['sold', 'delivered'])
+            ->when($data['from'] ?? null, fn ($q, $from) => $q->whereDate('sale_payments.created_at', '>=', $from))
+            ->when($data['to'] ?? null, fn ($q, $to) => $q->whereDate('sale_payments.created_at', '<=', $to));
+        $salesNet = (int) (clone $sales)->selectRaw("coalesce(sum(case when sale_payments.type = 'refund' then -amount else amount end), 0) as total")->first()->total;
+        $salesMonthly = $sales->selectRaw("to_char(sale_payments.created_at, 'YYYY-MM') as month, sum(case when sale_payments.type = 'refund' then -amount else amount end) as receipts")
+            ->groupBy('month')->orderBy('month')->get();
         if ($request->query('format') === 'csv') {
             return response()->streamDownload(function () use ($payments) {
                 $csv = fopen('php://output', 'wb');
@@ -84,8 +96,9 @@ class AdminController extends Controller
                 fclose($csv);
             }, 'autosphere-rental-transactions.csv', ['Content-Type' => 'text/csv']);
         }
-        return ['monthly' => $monthly, 'rental_net' => $rentalNet, 'approved_expenses' => $approvedExpenses,
-            'operating_margin' => $rentalNet - $approvedExpenses,
+        return ['monthly' => $monthly, 'sales_monthly' => $salesMonthly, 'rental_net' => $rentalNet, 'sales_net' => $salesNet,
+            'reserved_sale_receipts' => $saleDeposits, 'approved_expenses' => $approvedExpenses,
+            'operating_margin' => $rentalNet + $salesNet - $approvedExpenses,
             'rental_refunds' => (int) ($types['rental_refund'] ?? 0),
             'held_deposits' => (int) ($all['deposit_collection'] ?? 0) - (int) ($all['deposit_release'] ?? 0),
             'transactions' => $payments->latest('payments.created_at')->orderByDesc('payments.id')->select('payments.id',
@@ -127,7 +140,17 @@ class AdminController extends Controller
             'latitude' => 'nullable|numeric|between:-90,90', 'longitude' => 'nullable|numeric|between:-180,180',
             'active' => 'required|boolean',
         ]);
-        return $this->upsert($request, 'branches', $data, $id);
+        return DB::transaction(function () use ($request, $data, $id) {
+            if ($id && !$data['active']) {
+                abort_unless(DB::table('branches')->lockForUpdate()->find($id), 404);
+                $commitments = Booking::where(fn ($q) => $q->where('branch_id', $id)->orWhere('return_branch_id', $id))
+                    ->whereIn('status', [...Availability::COMMITTED, 'returned', 'under_inspection'])
+                    ->where(fn ($q) => $q->where('status', '!=', 'pending_confirmation')->orWhereExists(fn ($allocation) => $allocation
+                        ->selectRaw('1')->from('allocations')->whereColumn('allocations.booking_id', 'bookings.id')->where('expires_at', '>', now())));
+                abort_if($commitments->exists(), 409, 'Complete or cancel this branch’s open reservations before deactivating it.');
+            }
+            return $this->upsert($request, 'branches', $data, $id);
+        });
     }
 
     public function category(Request $request, ?int $id = null)

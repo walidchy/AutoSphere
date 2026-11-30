@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\Access;
 use App\Services\Audit;
+use App\Services\CustomerUpdates;
 use Carbon\CarbonImmutable;
 use Dompdf\Dompdf;
 use Illuminate\Http\Request;
@@ -53,6 +54,7 @@ class QuotationController extends Controller
                 ], JSON_THROW_ON_ERROR),
             ]);
             Audit::record($actor, 'quotation.issued', 'quotation', $id, $lead->branch_id);
+            CustomerUpdates::record($lead->user_id, 'quotation_ready', ['section' => 'sale', 'id' => $lead->id, 'reference' => $lead->reference]);
             return response()->json($this->resource(DB::table('quotations')->find($id)), 201);
         }, 3);
     }

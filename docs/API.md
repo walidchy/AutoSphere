@@ -20,10 +20,13 @@ An SPA hosted on the configured first-party origin requests `GET /sanctum/csrf-c
 - `POST /catalog/quote` validates the vehicle, pickup and return branches, date range, options, and promotion. Price, options, and refundable deposit return as integer minor units.
 - `POST /customer/bookings` requires the quote inputs, a contact phone, `payment_method`, `terms_accepted`, `expected_total`, `expected_deposit`, and a UUID `request_key`. Repeat the same UUID and input after a network failure to retrieve the prior booking.
 - Dates use `YYYY-MM-DDTHH:mm` in the business timezone. Each physical vehicle has a half-open occupancy interval `[start, end)` with the preparation buffer appended.
+- A one-way reservation requires active pickup and return branches. A vehicle moves to the return branch at recorded check-in. Commitments at the previous location block conflicting one-way requests, and a booked relocation blocks later commitments at the original branch.
 - A successful request starts as `pending_confirmation`. It creates a short hold. Authorized staff confirm the hold before it expires.
 - The customer can request a revised quote and date change at `/customer/bookings/{id}/changes`. Staff review the request under the corresponding booking at `/staff/bookings/{id}/changes/{change}/review`.
 - The customer can list, view, cancel eligible bookings, and access their invoice at `/customer/bookings/{id}/invoice`. Staff use corresponding scoped `/staff/bookings` routes.
 - Staff transition and transaction actions use `POST /staff/bookings/{id}/transition` and `POST /staff/bookings/{id}/payments`. Transaction writes require a UUID idempotency key.
+- `GET /customer/bookings/{id}/payments` reads scoped payment and refund history. `POST /customer/bookings/{id}/checkout` starts or resumes hosted Checkout for the outstanding rental balance when configured. `/webhooks/stripe` validates the provider’s signing header against the raw request. See [Payments](PAYMENTS.md).
+- Account holders can read or mark their own notifications under `/account/notifications`. Account security uses scoped profile updates, signed verification links, and single-use password recovery.
 
 ## Sales and operations
 
@@ -32,6 +35,7 @@ An SPA hosted on the configured first-party origin requests `GET /sanctum/csrf-c
 - Customer and staff quotation endpoints are under `/customer/sales/{id}/quotations` and `/staff/sales/{id}/quotations`. Issued revisions are stored as snapshots.
 - Booking and fleet record documents use authenticated multipart uploads and authorized downloads. Customer booking document lists include only documents explicitly shared with the customer.
 - The support desk supports customer and branch-scoped ticket conversations and closure.
+- Scoped sales payment history is available under each sale. Staff record deposits, balances, and approved refunds, and customers can download their transaction receipts. Final sale requires a settled balance.
 - Staff can manage inventory, date blocks, branches, categories, rental extras, and employees through the scoped staff routes.
 - `/staff/site` reads or updates structured homepage copy as a draft or publication.
 - `/staff/finance` reads scoped recorded transactions and totals. Add `format=csv` for a transaction export.

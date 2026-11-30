@@ -39,7 +39,11 @@ class BookingController extends Controller
         $query = Booking::with('vehicle');
         if ($request->is('api/v1/staff/*')) {
             Access::roles($request->user(), ['branch_manager', 'rental_agent', 'accountant', 'support']);
-            Access::scope($query, $request->user());
+            $user = $request->user();
+            if ($user->role !== 'owner') {
+                $query->where(fn ($branch) => $branch->where('branch_id', $user->branch_id ?? -1)
+                    ->orWhere('return_branch_id', $user->branch_id ?? -1));
+            }
         } else {
             $query->where('user_id', $request->user()->id);
         }
@@ -90,6 +94,7 @@ class BookingController extends Controller
     {
         $this->authorizeBooking($request, $booking);
         Access::roles($request->user(), ['rental_agent', 'branch_manager']);
+        Access::branch($request->user(), $booking->branch_id);
         $data = $request->validate(['status' => 'required|in:approved,rejected', 'review_notes' => 'required_if:status,rejected|nullable|string|max:255']);
         $result = $changes->review($request->user(), $booking, $change, $data);
         return ['id' => $result->id, 'status' => $result->status];
@@ -145,7 +150,7 @@ class BookingController extends Controller
         $user = $request->user();
         if ($request->is('api/v1/staff/*')) {
             Access::roles($user, ['branch_manager', 'rental_agent', 'accountant', 'support']);
-            Access::branch($user, $booking->branch_id);
+            Access::booking($user, $booking);
         } else {
             abort_unless($user->id === $booking->user_id, 404);
         }

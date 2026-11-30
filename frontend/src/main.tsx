@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { App } from './App'
 import { LocaleProvider } from './locale'
 import { ShortlistProvider } from './shortlist'
+import { ToastProvider } from './Toast'
 import './index.css'
 
 const query = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
@@ -13,7 +14,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={query}>
       <BrowserRouter>
         <LocaleProvider>
-          <ShortlistProvider><App /></ShortlistProvider>
+          <ShortlistProvider><ToastProvider><App /></ToastProvider></ShortlistProvider>
         </LocaleProvider>
       </BrowserRouter>
     </QueryClientProvider>

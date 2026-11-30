@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\RentalDates;
+use App\Services\CardGateway;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -137,8 +138,20 @@ class RentalWorkflowTest extends TestCase
         $this->action($id, 'cancelled', ['reason' => 'Customer rescheduled'])->assertOk();
         $this->postJson($url, ['status' => 'reserved', 'agreed_price' => 9000000])->assertOk();
         $this->postJson($url, ['status' => 'sold'])->assertUnprocessable();
+        $this->postJson($url, ['status' => 'sold', 'paperwork_verified' => true])->assertConflict();
+        $paymentUrl = '/api/v1/staff/sales/'.$sale.'/payments';
+        $payment = ['request_key' => Str::uuid()->toString(), 'type' => 'deposit', 'method' => 'bank_transfer', 'amount' => 900000];
+        $this->postJson($paymentUrl, $payment)->assertOk();
+        $this->postJson($paymentUrl, $payment)->assertOk();
+        $this->postJson($url, ['status' => 'lost'])->assertConflict();
+        $this->getJson('/api/v1/staff/finance')->assertOk()->assertJsonPath('sales_net', 0)->assertJsonPath('reserved_sale_receipts', 900000);
+        $receipt = $this->postJson($paymentUrl, [...$payment, 'request_key' => Str::uuid()->toString(), 'type' => 'balance', 'amount' => 8100000])->assertOk()->json('id');
         $this->postJson($url, ['status' => 'sold', 'paperwork_verified' => true])->assertOk();
+        $this->getJson('/api/v1/staff/finance')->assertOk()->assertJsonPath('sales_net', 9000000)->assertJsonPath('reserved_sale_receipts', 0);
         $this->getJson('/api/v1/catalog/vehicles/'.$this->vehicle->slug)->assertNotFound();
+        $url = '/api/v1/customer/sales/'.$sale.'/payments/'.$receipt.'/receipt';
+        $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
+        $this->actingAs($this->customer)->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
 
     public function test_sales_quotation_is_versioned_and_accessible_to_the_right_customer(): void
@@ -234,6 +247,132 @@ class RentalWorkflowTest extends TestCase
     public function test_invalid_dates_are_rejected_in_business_timezone(): void
     {
         $this->assertSame('UTC', RentalDates::parse('2027-01-01T12:00', 'starts_at')->timezoneName);
+    }
+
+    public function test_one_way_rental_moves_the_vehicle_after_destination_check_in(): void
+    {
+        $destination = $this->otherBranchAgent->branch_id;
+        $input = $this->rental(data: ['return_branch_id' => $destination]);
+        $id = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $input)->assertCreated()->json('id');
+        $future = $this->rental('+2 days', '+3 days');
+        $this->postJson('/api/v1/catalog/quote', $future)->assertConflict();
+        $this->getJson('/api/v1/catalog?'.http_build_query([
+            'mode' => 'rent', 'starts_at' => $future['starts_at'], 'ends_at' => $future['ends_at'],
+        ]))->assertOk()->assertJsonPath('total', 0);
+
+        $this->actingAs($this->otherBranchAgent)->getJson('/api/v1/staff/bookings/'.$id)->assertOk();
+        $this->action($id, 'confirmed')->assertForbidden();
+        $pickupStaff = User::factory()->create(['role' => 'rental_agent', 'branch_id' => $this->vehicle->branch_id]);
+        $this->actingAs($pickupStaff);
+        $this->action($id, 'confirmed')->assertOk();
+        $this->action($id, 'ready_for_pickup')->assertOk();
+        foreach (['rental_payment' => 35000, 'deposit_collection' => 50000] as $type => $amount) {
+            $this->postJson('/api/v1/staff/bookings/'.$id.'/payments', [
+                'request_key' => Str::uuid()->toString(), 'type' => $type, 'amount' => $amount, 'method' => 'cash',
+            ])->assertOk();
+        }
+        $this->action($id, 'active_rental', $this->inspection(500))->assertOk();
+        $this->action($id, 'returned', $this->inspection(600))->assertForbidden();
+        $this->actingAs($this->otherBranchAgent);
+        $this->action($id, 'returned', $this->inspection(600))->assertOk();
+        $this->action($id, 'under_inspection')->assertOk();
+        $this->action($id, 'completed', ['vehicle_status' => 'available'])->assertOk();
+        $this->assertDatabaseHas('vehicles', ['id' => $this->vehicle->id, 'branch_id' => $destination, 'status' => 'available']);
+        $this->actingAs($this->customer)->postJson('/api/v1/catalog/quote', [
+            ...$future, 'branch_id' => $destination, 'return_branch_id' => $destination,
+        ])->assertOk();
+    }
+
+    public function test_signed_card_settlement_and_refunds_are_idempotent_and_branch_scoped(): void
+    {
+        config(['card.webhook_secret' => 'whsec_local_fixture_only']);
+        $gateway = new class implements CardGateway
+        {
+            public int $starts = 0;
+            public int $refunds = 0;
+
+            public function mode(): string
+            {
+                return 'sandbox';
+            }
+
+            public function createCheckout(object $checkout, string $bookingReference): array
+            {
+                $this->starts++;
+                return [
+                    'id' => 'cs_test_rental', 'url' => 'https://checkout.stripe.com/c/pay/test',
+                    'client_reference_id' => $checkout->id, 'metadata' => ['autosphere_checkout' => $checkout->id],
+                    'currency' => 'mad', 'amount_total' => $checkout->amount, 'livemode' => false,
+                ];
+            }
+
+            public function createRefund(object $refund, object $checkout): array
+            {
+                $this->refunds++;
+                return ['id' => 're_test_rental', 'payment_intent' => $checkout->payment_intent, 'currency' => 'mad',
+                    'amount' => $refund->amount, 'status' => 'pending'];
+            }
+        };
+        $this->app->instance(CardGateway::class, $gateway);
+        $id = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $this->rental())->assertCreated()->json('id');
+        $path = '/api/v1/customer/bookings/'.$id;
+        $this->postJson($path.'/checkout')->assertConflict();
+        $this->actingAs($this->owner);
+        $this->action($id, 'confirmed')->assertOk();
+        $this->actingAs(User::factory()->create())->postJson($path.'/checkout')->assertNotFound();
+        $this->actingAs($this->customer)->postJson($path.'/checkout')->assertOk();
+        $this->postJson($path.'/checkout')->assertOk();
+        $this->assertSame(1, $gateway->starts);
+        $attempt = DB::table('card_checkouts')->first();
+        $this->postJson($path.'/transition', ['status' => 'cancelled', 'reason' => 'Test cancellation'])->assertConflict();
+        $this->actingAs($this->owner)->postJson('/api/v1/staff/bookings/'.$id.'/payments', [
+            'request_key' => Str::uuid()->toString(), 'type' => 'rental_payment', 'amount' => 1000, 'method' => 'cash',
+        ])->assertConflict();
+        $event = ['id' => 'evt_paid', 'object' => 'event', 'type' => 'checkout.session.completed', 'livemode' => false, 'data' => ['object' => [
+            'id' => 'cs_test_rental', 'object' => 'checkout.session', 'client_reference_id' => $attempt->id,
+            'metadata' => ['autosphere_checkout' => $attempt->id], 'livemode' => false, 'currency' => 'mad',
+            'amount_total' => 35000, 'payment_status' => 'paid', 'payment_intent' => 'pi_test_rental',
+        ]]];
+        $this->stripeWebhook($event, valid: false)->assertBadRequest();
+        $this->stripeWebhook($event, timestampOffset: -600)->assertBadRequest();
+        $wrong = $event;
+        $wrong['data']['object']['amount_total'] = 36000;
+        $this->stripeWebhook($wrong)->assertConflict();
+        $this->assertDatabaseCount('payments', 0);
+        $this->stripeWebhook($event)->assertNoContent();
+        $this->stripeWebhook($event)->assertNoContent();
+        $this->stripeWebhook([...$event, 'id' => 'evt_paid_again'])->assertNoContent();
+        $this->assertDatabaseCount('payments', 1);
+        $this->actingAs($this->customer)->getJson($path.'/payments')->assertOk()
+            ->assertJsonPath('balance', 0)->assertJsonPath('transactions.0.method', 'card')->assertJsonMissingPath('checkouts.0.session_id');
+
+        $refundPath = '/api/v1/staff/bookings/'.$id.'/payments/'.$attempt->id.'/refund';
+        $request = ['request_key' => Str::uuid()->toString(), 'amount' => 6000, 'reason' => 'Partial test refund'];
+        $this->actingAs($this->otherBranchAgent)->postJson($refundPath, $request)->assertForbidden();
+        $this->actingAs($this->owner);
+        $refund = $this->postJson($refundPath, $request)->assertOk()->assertJsonPath('status', 'pending')->json('id');
+        $this->postJson($refundPath, $request)->assertOk();
+        $this->assertSame(1, $gateway->refunds);
+        $this->postJson($refundPath, [...$request, 'request_key' => Str::uuid()->toString(), 'amount' => 35000])->assertUnprocessable();
+        $refundEvent = ['id' => 'evt_refund', 'object' => 'event', 'type' => 'refund.updated', 'livemode' => false, 'data' => ['object' => [
+            'id' => 're_test_rental', 'object' => 'refund', 'metadata' => ['autosphere_refund' => $refund],
+            'payment_intent' => 'pi_test_rental', 'currency' => 'mad', 'amount' => 6000, 'status' => 'succeeded',
+        ]]];
+        $this->stripeWebhook($refundEvent)->assertNoContent();
+        $this->stripeWebhook([...$refundEvent, 'id' => 'evt_refund_again'])->assertNoContent();
+        $this->assertDatabaseCount('payments', 2);
+        $this->actingAs($this->customer)->getJson($path.'/payments')->assertOk()->assertJsonPath('balance', 6000);
+    }
+
+    private function stripeWebhook(array $event, bool $valid = true, int $timestampOffset = 0)
+    {
+        $encoded = json_encode($event, JSON_THROW_ON_ERROR);
+        $stamp = time() + $timestampOffset;
+        $signature = hash_hmac('sha256', $stamp.'.'.$encoded, $valid ? config('card.webhook_secret') : 'different-secret');
+        return $this->call('POST', '/api/v1/webhooks/stripe', [], [], [], [
+            'HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => 't='.$stamp.',v1='.$signature,
+        ], $encoded);
     }
 
     public function test_coupon_requires_eligibility_and_releases_a_cancelled_redemption(): void

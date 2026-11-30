@@ -5,6 +5,8 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useMeta } from './api'
+import { useLocale } from './locale'
+import { useCommerceCopy } from './commerceCopy'
 import type { User } from './types'
 import { ErrorBox, Field } from './ui'
 
@@ -18,6 +20,8 @@ export function Auth({ create = false }: { create?: boolean }) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const { data: meta } = useMeta()
+  const { locale } = useLocale()
+  const label = useCommerceCopy()
   const { register, handleSubmit, formState } = useForm<Credentials>({
     resolver: zodResolver(create ? registration : credentials),
     defaultValues: { name: '', email: '', password: '' },
@@ -26,7 +30,7 @@ export function Auth({ create = false }: { create?: boolean }) {
   async function submit(values: Credentials) {
     setError(undefined)
     try {
-      const user = await api<User>(create ? '/auth/register' : '/auth/login', { method: 'POST', body: values })
+      const user = await api<User>(create ? '/auth/register' : '/auth/login', { method: 'POST', body: create ? { ...values, locale } : values })
       client.setQueryData(['session'], user)
       const safe = next.startsWith('/') && !next.startsWith('//') && !next.includes(String.fromCharCode(92))
       navigate(safe ? next : user.role === 'customer' ? '/account' : '/staff', { replace: true })
@@ -35,17 +39,20 @@ export function Auth({ create = false }: { create?: boolean }) {
   return <main className="wrap auth-layout">
     <div className="auth-art"><div><h1>{create ? 'Make the road yours.' : 'Welcome back.'}</h1><p>Manage your reservations, inquiries, and favorites.</p></div></div>
     <section className="auth-panel">
-      <p className="eyebrow"><span /> AUTOSPHERE ACCOUNT</p><h2>{create ? 'Create account' : 'Sign in'}</h2>
+      <p className="eyebrow"><span /> AUTOSPHERE</p><h2>{label(create ? 'register' : 'signIn')}</h2>
+      {params.get('verified') === '1' && <p role="status" className="notice success">Email verified.</p>}
+      {params.get('password') === 'reset' && <p role="status" className="notice success">Password changed. Sign in with your new password.</p>}
       <form className="stack" noValidate onSubmit={handleSubmit(submit)}>
-        {create && <Field label="Full name"><input autoComplete="name" {...register('name')} />{formState.errors.name && <small role="alert">Enter your name.</small>}</Field>}
-        <Field label="Email address"><input type="email" autoComplete="email" {...register('email')} />{formState.errors.email && <small role="alert">Enter a valid email address.</small>}</Field>
-        <Field label="Password"><input type="password" autoComplete={create ? 'new-password' : 'current-password'} {...register('password')} />{formState.errors.password && <small role="alert">{create ? 'Use at least 12 characters.' : 'Enter your password.'}</small>}</Field>
+        {create && <Field label={label('name')}><input autoComplete="name" {...register('name')} />{formState.errors.name && <small role="alert">Enter your name.</small>}</Field>}
+        <Field label={label('email')}><input type="email" autoComplete="email" {...register('email')} />{formState.errors.email && <small role="alert">Enter a valid email address.</small>}</Field>
+        <Field label={label('password')}><input type="password" autoComplete={create ? 'new-password' : 'current-password'} {...register('password')} />{formState.errors.password && <small role="alert">{create ? 'Use at least 12 characters.' : 'Enter your password.'}</small>}</Field>
         <ErrorBox error={error} />
-        <button className="button primary wide" disabled={formState.isSubmitting}>{create ? 'Create account' : 'Sign in'}</button>
+        <button className="button primary wide" disabled={formState.isSubmitting}>{label(create ? 'register' : 'signIn')}</button>
       </form>
       {create ? <p>Already registered? <Link to={'/sign-in' + (next ? '?next=' + encodeURIComponent(next) : '')}>Sign in</Link></p> :
         <p>New to AutoSphere? <Link to={'/register' + (next ? '?next=' + encodeURIComponent(next) : '')}>Create account</Link></p>}
       {meta?.demo && <small className="muted">Local demo environment. Use fictional contact information.</small>}
+      {!create && meta?.email_delivery && <Link to="/forgot-password">{label('forgot')}</Link>}
     </section>
   </main>
 }

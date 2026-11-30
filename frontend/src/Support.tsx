@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
+import { useLocale } from './locale'
 import type { Page, Ticket, User } from './types'
 import { dateLabel, ErrorBox, Field, Loading, Paging, Select, Status } from './ui'
 
@@ -71,10 +72,12 @@ export function SupportView({ staff = false }: { staff?: boolean }) {
 
 export function Profile() {
   const { data: user } = useSession()
+  const { data: meta } = useMeta()
+  const { locale, setLocale } = useLocale()
   const client = useQueryClient()
   const profile = useMutation({
-    mutationFn: (body: FormData) => api<User>('/auth/profile', { method: 'PATCH', body: Object.fromEntries(body) }),
-    onSuccess: updated => client.setQueryData(['session'], updated),
+    mutationFn: (body: FormData) => api<User>('/auth/profile', { method: 'PATCH', body: { ...Object.fromEntries(body), email_updates: body.has('email_updates') } }),
+    onSuccess: updated => { client.setQueryData(['session'], updated); setLocale(updated.locale) },
   })
   const password = useMutation({
     mutationFn: (body: FormData) => api('/auth/password', { method: 'POST', body: Object.fromEntries(body) }),
@@ -86,6 +89,8 @@ export function Profile() {
       <Field label="Full name"><input name="name" autoComplete="name" maxLength={100} defaultValue={user?.name} required /></Field>
       <Field label="Email"><input value={user?.email || ''} readOnly /></Field>
       <Field label="Phone (optional)"><input type="tel" name="phone" autoComplete="tel" minLength={7} maxLength={32} defaultValue={user?.phone || ''} /></Field>
+      <Field label="Preferred language"><Select name="locale" defaultValue={user?.locale || locale}><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></Select></Field>
+      {meta?.email_delivery && <label className="check-line"><input name="email_updates" type="checkbox" defaultChecked={user?.email_updates} />Email me reservation, payment, and support updates</label>}
       <ErrorBox error={profile.error} />{profile.isSuccess && <p role="status" className="notice success">Profile saved.</p>}
       <button className="button primary" disabled={profile.isPending}>Save profile</button>
     </form></section>

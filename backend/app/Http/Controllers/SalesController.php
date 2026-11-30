@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Vehicle;
 use App\Services\Access;
 use App\Services\Audit;
+use App\Services\CustomerUpdates;
 use App\Services\Availability;
 use App\Services\RentalDates;
+use App\Services\SaleFinance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,7 +28,7 @@ class SalesController extends Controller
     {
         $query = DB::table('sales')->join('vehicles', 'vehicles.id', '=', 'sales.vehicle_id')->select('sales.*', 'vehicles.brand', 'vehicles.model');
         if ($request->is('api/v1/staff/*')) {
-            Access::roles($request->user(), ['branch_manager', 'sales_agent']);
+            Access::roles($request->user(), ['branch_manager', 'sales_agent', 'accountant']);
             Access::scope($query, $request->user(), 'sales.branch_id');
         } else {
             $query->where('sales.user_id', $request->user()->id);
@@ -57,7 +59,7 @@ class SalesController extends Controller
         return response()->json($lead, 201);
     }
 
-    public function transition(Request $request, int $sale, Availability $availability)
+    public function transition(Request $request, int $sale, Availability $availability, SaleFinance $finance)
     {
         $actor = $request->user();
         Access::roles($actor, ['branch_manager', 'sales_agent']);
@@ -65,12 +67,13 @@ class SalesController extends Controller
             'status' => 'required|in:contacted,appointment_scheduled,negotiation,reserved,sold,delivered,lost',
             'appointment_at' => 'required_if:status,appointment_scheduled|nullable|string|size:16',
             'agreed_price' => 'required_if:status,reserved|nullable|integer|min:1|max:1000000000',
+            'required_deposit' => 'nullable|integer|min:0|max:1000000000',
             'paperwork_verified' => 'required_if:status,sold|boolean',
         ]);
         $initial = DB::table('sales')->find($sale);
         abort_unless($initial, 404);
         Access::branch($actor, $initial->branch_id);
-        return DB::transaction(function () use ($sale, $initial, $data, $actor, $availability) {
+        return DB::transaction(function () use ($sale, $initial, $data, $actor, $availability, $finance) {
             $vehicle = Vehicle::lockForUpdate()->findOrFail($initial->vehicle_id);
             $lead = DB::table('sales')->lockForUpdate()->find($sale);
             $next = $data['status'];
@@ -92,23 +95,38 @@ class SalesController extends Controller
                 $updates['appointment_at'] = $start;
             }
             if ($next === 'reserved') {
-                $accepted = DB::table('quotations')->where('sale_id', $sale)->where('status', 'accepted')->value('snapshot');
-                abort_if($accepted && json_decode($accepted, true, flags: JSON_THROW_ON_ERROR)['total'] !== (int) $data['agreed_price'],
+                $snapshot = DB::table('quotations')->where('sale_id', $sale)->where('status', 'accepted')->value('snapshot');
+                $accepted = $snapshot ? json_decode($snapshot, true, flags: JSON_THROW_ON_ERROR) : null;
+                abort_if($accepted && $accepted['total'] !== (int) $data['agreed_price'],
                     422, 'Use the total from the accepted quotation.');
+                $deposit = $accepted['deposit'] ?? $data['required_deposit'] ?? 0;
+                abort_if($deposit > $data['agreed_price'], 422, 'The deposit cannot exceed the agreed sale price.');
                 abort_unless($vehicle->status === 'available', 409, 'The vehicle cannot be reserved for sale.');
                 abort_if(DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('ends_at', '>', now())->exists(),
                     409, 'Resolve future rentals, maintenance and appointments before reserving this sale.');
                 $vehicle->update(['status' => 'sale_reserved']);
                 $updates['agreed_price'] = $data['agreed_price'];
+                $updates['agreed_currency'] = $accepted['currency'] ?? config('autosphere.currency');
+                $updates['required_deposit'] = $deposit;
             }
             if ($lead->status === 'reserved' && in_array($next, ['sold', 'lost'], true)) {
                 Access::roles($actor, ['branch_manager']);
                 abort_if($next === 'sold' && !($data['paperwork_verified'] ?? false), 422, 'Verify the completed sale paperwork.');
+                $balance = $finance->balance($lead);
+                abort_if($next === 'sold' && $balance['due'] > 0, 409, 'Record the full sale payment before confirming the sale.');
+                abort_if($next === 'lost' && $balance['receipts'] > 0, 409, 'Reconcile and refund collected payments before releasing the vehicle.');
                 abort_unless($vehicle->status === 'sale_reserved', 409, 'The vehicle is unavailable for this transition.');
                 $vehicle->update(['status' => $next === 'sold' ? 'sold' : 'available']);
+                if ($next === 'sold') {
+                    $updates['sold_at'] = now();
+                }
+            }
+            if ($next === 'delivered') {
+                $updates['delivered_at'] = now();
             }
             DB::table('sales')->where('id', $sale)->update($updates);
             Audit::record($actor, 'sales.'.$next, 'sale', $sale, $lead->branch_id);
+            CustomerUpdates::record($lead->user_id, 'sale_status', ['section' => 'sale', 'id' => $sale, 'reference' => $lead->reference, 'status' => $next]);
             return DB::table('sales')->find($sale);
         }, 3);
     }

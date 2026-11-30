@@ -1,12 +1,17 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CarFront, FileDown, Headphones, Heart, LayoutDashboard, LogOut, UserRound } from 'lucide-react'
+import { Bell, CalendarDays, CarFront, FileDown, Headphones, Heart, LayoutDashboard, LogOut, UserRound } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
 import { BookingChangePanel } from './BookingChangePanel'
 import { DocumentPanel } from './DocumentPanel'
+import { VerificationNotice } from './AccountInbox'
+import { useLocale } from './locale'
+import { useCommerceCopy } from './commerceCopy'
+import { PaymentHistory } from './PaymentHistory'
 import { ReviewForm } from './Content'
 import { SalesQuotations } from './SalesQuotations'
+import { SalePayments } from './SalePayments'
 import type { Booking, BookingDetail, Lead, Page, User } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Paging, Select, Status } from './ui'
 import { QuoteSummary } from './VehicleDetail'
@@ -19,7 +24,7 @@ export const roles = {
   expenses: ['owner', 'accountant', 'branch_manager'],
   fleet: ['owner', 'branch_manager', 'fleet_manager'],
   calendar: ['owner', 'branch_manager', 'fleet_manager', 'rental_agent', 'sales_agent'],
-  sales: ['owner', 'branch_manager', 'sales_agent'],
+  sales: ['owner', 'branch_manager', 'sales_agent', 'accountant'],
   customers: ['owner', 'branch_manager', 'rental_agent', 'support'],
   site: ['owner', 'content_manager'],
   owner: ['owner'],
@@ -27,32 +32,36 @@ export const roles = {
 }
 
 export function SignOut() {
+  const label = useCommerceCopy()
   const mutation = useMutation({
     mutationFn: () => api('/auth/logout', { method: 'POST' }),
     onSuccess: () => window.location.replace('/'),
   })
-  return <><button className="button outline" disabled={mutation.isPending} onClick={() => mutation.mutate()}><LogOut size={16} />Sign out</button><ErrorBox error={mutation.error} /></>
+  return <><button className="button outline" disabled={mutation.isPending} onClick={() => mutation.mutate()}><LogOut size={16} />{label('signOut')}</button><ErrorBox error={mutation.error} /></>
 }
 
 export function AccountShell() {
   const { data: user, isPending, error } = useSession()
+  const { locale, t } = useLocale()
   const location = useLocation()
   if (isPending) return <main className="wrap page-standard"><Loading /></main>
   if (error) return <main className="wrap page-standard"><ErrorBox error={error} /></main>
   if (!user) return <Navigate to={'/sign-in?next=' + encodeURIComponent(location.pathname)} replace />
   if (user.role !== 'customer') return <Navigate to="/staff" replace />
+  const names = { en: ['My account', 'Overview', 'Reservations', 'Purchase inquiries', 'Notifications', 'Profile'], fr: ['Mon compte', 'Aperçu', 'Réservations', 'Demandes d’achat', 'Notifications', 'Profil'], ar: ['حسابي', 'نظرة عامة', 'الحجوزات', 'طلبات الشراء', 'الإشعارات', 'الملف الشخصي'] }[locale]
   return <main className="workspace wrap">
-    <aside className="workspace-sidebar"><div className="workspace-title"><strong>My account</strong><small>{user.name}</small></div>
+    <aside className="workspace-sidebar"><div className="workspace-title"><strong>{names[0]}</strong><small>{user.name}</small></div>
       <nav aria-label="My account">
-        <NavLink to="/account" end><LayoutDashboard size={18} />Overview</NavLink>
-        <NavLink to="/account/bookings"><CalendarDays size={18} />Reservations</NavLink>
-        <NavLink to="/account/sales"><CarFront size={18} />Purchase inquiries</NavLink>
-        <NavLink to="/favorites"><Heart size={18} />Favorites</NavLink>
-        <NavLink to="/account/support"><Headphones size={18} />Support</NavLink>
-        <NavLink to="/account/profile"><UserRound size={18} />Profile</NavLink>
+        <NavLink to="/account" end><LayoutDashboard size={18} />{names[1]}</NavLink>
+        <NavLink to="/account/bookings"><CalendarDays size={18} />{names[2]}</NavLink>
+        <NavLink to="/account/sales"><CarFront size={18} />{names[3]}</NavLink>
+        <NavLink to="/favorites"><Heart size={18} />{t.saved}</NavLink>
+        <NavLink to="/account/support"><Headphones size={18} />{t.support}</NavLink>
+        <NavLink to="/account/notifications"><Bell size={18} />{names[4]}</NavLink>
+        <NavLink to="/account/profile"><UserRound size={18} />{names[5]}</NavLink>
       </nav><SignOut />
     </aside>
-    <div className="workspace-content"><Outlet /></div>
+    <div className="workspace-content"><VerificationNotice /><Outlet /></div>
   </main>
 }
 
@@ -110,7 +119,9 @@ const actions: Record<string, string> = {
 }
 
 function WorkflowForm({ booking, root, staff, user }: { booking: Booking; root: string; staff: boolean; user: User }) {
-  const allowed = (transitions[booking.status] || []).filter(status => staff ? roles.rental.includes(user.role) : status === 'cancelled' && new Date(booking.starts_at) > new Date())
+  const allowed = (transitions[booking.status] || []).filter(status => staff
+    ? roles.rental.includes(user.role) && (user.role === 'owner' || user.branch_id === (['returned', 'under_inspection', 'completed'].includes(status) ? booking.return_branch_id : booking.branch_id))
+    : status === 'cancelled' && new Date(booking.starts_at) > new Date())
   const [status, setStatus] = useState(allowed[0] || '')
   const client = useQueryClient()
   const mutation = useMutation({
@@ -180,12 +191,13 @@ export function BookingView({ staff = false }: { staff?: boolean }) {
     <div className="operation-grid"><div className="stack">
       <section className="surface"><h2>Reservation details</h2><dl className="quote-summary">
         <div><dt>Pickup</dt><dd>{dateLabel(booking.starts_at, meta?.timezone)}</dd></div><div><dt>Return</dt><dd>{dateLabel(booking.ends_at, meta?.timezone)}</dd></div>
-        <div><dt>Branch</dt><dd>{meta?.branches.find(branch => branch.id === booking.branch_id)?.name || booking.branch_id}</dd></div></dl>
+        <div><dt>Pickup branch</dt><dd>{meta?.branches.find(branch => branch.id === booking.branch_id)?.name || booking.branch_id}</dd></div>
+        <div><dt>Return branch</dt><dd>{meta?.branches.find(branch => branch.id === booking.return_branch_id)?.name || booking.return_branch_id}</dd></div></dl>
         <p className="muted">{booking.terms_snapshot.rental}</p>
         {invoice && <a className="button outline" href={'/api/v1/' + root + '/bookings/' + booking.id + '/invoice'}><FileDown size={17} />Download invoice</a>}
       </section>
       <WorkflowForm key={booking.id + booking.status} booking={booking} root={root} staff={staff} user={user} />
-      <BookingChangePanel detail={result.data} staff={staff} canReview={staff && roles.rental.includes(user.role)} timezone={meta?.timezone} />
+      <BookingChangePanel detail={result.data} staff={staff} canReview={staff && roles.rental.includes(user.role) && (user.role === 'owner' || user.branch_id === booking.branch_id)} timezone={meta?.timezone} />
       {(!staff || roles.rental.includes(user.role)) && <DocumentPanel subject="bookings" id={booking.id} staff={staff} />}
       {!staff && booking.status === 'completed' && <ReviewForm booking={booking.id} />}
       <section className="surface"><h2>Status history</h2>{events.length ? <ul className="busy-list">{events.map((event, index) => <li key={index}><Status value={event.to_status} /> {dateLabel(event.created_at, meta?.timezone)}</li>)}</ul> : <p>No status changes recorded yet.</p>}</section>
@@ -194,7 +206,8 @@ export function BookingView({ staff = false }: { staff?: boolean }) {
         <div><dt>Rental payments recorded</dt><dd>{money(balance.paid, booking.price_snapshot.currency)}</dd></div>
         <div><dt>Deposit held</dt><dd>{money(balance.held, booking.price_snapshot.currency)}</dd></div>
       </dl></section>
-      {staff && roles.payment.includes(user.role) && <PaymentForm key={booking.id} detail={result.data} role={user.role} />}
+      {staff && roles.payment.includes(user.role) && (user.role === 'owner' || user.branch_id === booking.branch_id) && <PaymentForm key={booking.id} detail={result.data} role={user.role} />}
+      <PaymentHistory booking={booking} staff={staff} user={user} />
     </div></div>
   </>
 }
@@ -207,6 +220,7 @@ export function CustomerSales() {
     {leads.isPending ? <Loading /> : <ErrorBox error={leads.error} />}
     <div className="stack">{leads.data?.data.map(lead => <article className="surface" key={lead.id}><div className="section-head"><div><h2>{lead.brand} {lead.model}</h2><p className="muted">{lead.reference} · {lead.kind.replaceAll('_', ' ')}</p>{lead.appointment_at && <p>{dateLabel(lead.appointment_at, meta?.timezone)}</p>}</div><Status value={lead.status} /></div>
       <SalesQuotations saleId={lead.id} />
+      <SalePayments lead={lead} />
     </article>)}</div>
     {leads.data && <Paging current={page} last={leads.data.last_page} go={setPage} />}
     {leads.isSuccess && !leads.data.data.length && <div className="empty">You have no purchase inquiries.</div>}

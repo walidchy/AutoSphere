@@ -11,4 +11,6 @@ return [
     'payment_at_pickup' => true,
     'rent_terms' => 'Bring your identification and confirm the branch requirements before pickup. Pending requests expire after 30 minutes unless confirmed.',
     'demo' => env('AUTOSPHERE_DEMO', false),
+    'email_delivery' => env('AUTOSPHERE_EMAIL_ENABLED', false),
+    'require_verified_email' => env('AUTOSPHERE_REQUIRE_VERIFIED_EMAIL', false),
 ];

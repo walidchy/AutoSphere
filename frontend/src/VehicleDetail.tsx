@@ -4,6 +4,8 @@ import { Dialog } from 'radix-ui'
 import { CalendarDays, CarFront, Check, Fuel, Gauge, MapPin, Maximize, Users, X } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
+import { useCommerceCopy } from './commerceCopy'
+import { useLocale } from './locale'
 import { PublishedReviews } from './Content'
 import { readVehicles } from './shortlist'
 import type { Booking, Lead, Meta, Quote, RentalOption, Vehicle } from './types'
@@ -14,18 +16,22 @@ export type RentalInput = { vehicle_id: number; branch_id: number; return_branch
 type Details = { vehicle: Vehicle; options: RentalOption[]; busy: { starts_at: string; ends_at: string }[] }
 
 export function QuoteSummary({ quote }: { quote: Quote }) {
-  const price = (value: number) => money(value, quote.currency)
+  const label = useCommerceCopy()
+  const { locale } = useLocale()
+  const price = (value: number) => money(value, quote.currency, locale)
   return <dl className="quote-summary">
-    <div><dt>Base rental · {quote.days} {quote.days === 1 ? 'day' : 'days'}</dt><dd>{price(quote.base)}</dd></div>
+    <div><dt>{label('base')} · {quote.days} {label(quote.days === 1 ? 'day' : 'days')}</dt><dd>{price(quote.base)}</dd></div>
     {quote.options.map(option => <div key={option.id}><dt>{option.name}</dt><dd>{price(option.amount)}</dd></div>)}
-    {!!quote.discount && <div><dt>{quote.promotion?.name || 'Discount'}</dt><dd>−{price(quote.discount)}</dd></div>}
-    <div><dt>Rental total</dt><dd><strong>{price(quote.total)}</strong></dd></div>
-    <div><dt>Refundable deposit</dt><dd>{price(quote.deposit)}</dd></div>
-    <div><dt>Included distance</dt><dd>{quote.included_km} km</dd></div>
+    {!!quote.discount && <div><dt>{quote.promotion?.name || label('discount')}</dt><dd>−{price(quote.discount)}</dd></div>}
+    <div><dt>{label('rentalTotal')}</dt><dd><strong>{price(quote.total)}</strong></dd></div>
+    <div><dt>{label('deposit')}</dt><dd>{price(quote.deposit)}</dd></div>
+    <div><dt>{label('distance')}</dt><dd>{quote.included_km} km</dd></div>
   </dl>
 }
 
 function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: RentalOption[]; meta?: Meta }) {
+  const label = useCommerceCopy()
+  const { locale, t } = useLocale()
   const [params] = useSearchParams()
   const location = useLocation()
   const login = '/sign-in?next=' + encodeURIComponent(location.pathname + location.search)
@@ -34,12 +40,13 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
   const [step, setStep] = useState(1)
   const [starts, setStarts] = useState(params.get('starts_at') || '')
   const [ends, setEnds] = useState(params.get('ends_at') || '')
+  const [returnBranch, setReturnBranch] = useState(params.get('return_branch') || String(vehicle.branch_id))
   const [selected, setSelected] = useState<number[]>([])
   const [coupon, setCoupon] = useState(params.get('coupon') || '')
   const [phone, setPhone] = useState('')
   const [method, setMethod] = useState('at_agency')
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID())
-  const input: RentalInput = { vehicle_id: vehicle.id, branch_id: vehicle.branch_id, return_branch_id: vehicle.branch_id, starts_at: starts, ends_at: ends, options: selected, coupon: coupon.trim() || undefined }
+  const input: RentalInput = { vehicle_id: vehicle.id, branch_id: vehicle.branch_id, return_branch_id: Number(returnBranch), starts_at: starts, ends_at: ends, options: selected, coupon: coupon.trim() || undefined }
   const estimate = useMutation({
     mutationFn: () => api<Quote>('/catalog/quote', { method: 'POST', body: input }),
     onSuccess: () => { setStep(2); setRequestKey(crypto.randomUUID()) },
@@ -51,39 +58,43 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
     onSuccess: () => { setStep(3); void client.invalidateQueries({ queryKey: ['customer'] }); void client.invalidateQueries({ queryKey: ['vehicle', vehicle.slug] }) },
   })
   const branch = meta?.branches.find(item => item.id === vehicle.branch_id)
+  const destination = meta?.branches.find(item => item.id === Number(returnBranch))
   return <section className="reservation-panel">
-    <div className="reservation-price"><strong>{money(vehicle.daily_rate || 0, meta?.currency)}</strong><span> / day</span></div>
-    <h2>{step === 1 ? 'Plan your rental' : step === 2 ? 'Review your request' : 'Request received'}</h2>
-    {step < 3 && <p className="muted">Step {step} of 2 · {branch?.name || 'Pickup branch'}</p>}
+    <div className="reservation-price"><strong>{money(vehicle.daily_rate || 0, meta?.currency, locale)}</strong><span> / {label('day')}</span></div>
+    <h2>{label(step === 1 ? 'rentalPlan' : step === 2 ? 'rentalReview' : 'rentalReceived')}</h2>
+    {step < 3 && <p className="muted">{label('rentalStep')} {step} / 2 · {branch?.name || t.pickup}</p>}
     {step === 1 && <form className="stack" onSubmit={event => { event.preventDefault(); estimate.mutate() }}>
-      <Field label={'Pickup · ' + (meta?.timezone || 'Africa/Casablanca')}><input value={starts} onChange={event => setStarts(event.target.value)} type="datetime-local" required /></Field>
-      <Field label="Return time"><input value={ends} onChange={event => setEnds(event.target.value)} type="datetime-local" min={starts || undefined} required /></Field>
-      <Field label="Promotion code (optional)"><input value={coupon} onChange={event => setCoupon(event.target.value)} maxLength={32} autoComplete="off" /></Field>
-      {!!options.length && <fieldset className="option-list"><legend>Rental extras</legend>{options.map(option =>
+      <Field label={t.dropoff}><Select value={returnBranch} onChange={event => setReturnBranch(event.target.value)} required>
+        {meta?.branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </Select></Field>
+      <Field label={(locale === 'en' ? 'Pickup' : t.pickupDate) + ' · ' + (meta?.timezone || 'Africa/Casablanca')}><input value={starts} onChange={event => setStarts(event.target.value)} type="datetime-local" required /></Field>
+      <Field label={label('returnTime')}><input value={ends} onChange={event => setEnds(event.target.value)} type="datetime-local" min={starts || undefined} required /></Field>
+      <Field label={label('promotion')}><input value={coupon} onChange={event => setCoupon(event.target.value)} maxLength={32} autoComplete="off" /></Field>
+      {!!options.length && <fieldset className="option-list"><legend>{label('extras')}</legend>{options.map(option =>
         <label key={option.id}><input type="checkbox" checked={selected.includes(option.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, option.id] : previous.filter(id => id !== option.id))} />
           {option.name} <small>{money(option.price, meta?.currency)}{option.per_day ? '/day' : ''}</small></label>)}</fieldset>}
       <ErrorBox error={estimate.error} />
-      <button className="button primary wide" disabled={estimate.isPending || (!!ends && ends <= starts)}><CalendarDays size={17} />{estimate.isPending ? 'Checking…' : 'Check dates and price'}</button>
+      <button className="button primary wide" disabled={estimate.isPending || (!!ends && ends <= starts)}><CalendarDays size={17} />{label(estimate.isPending ? 'checking' : 'priceCheck')}</button>
     </form>}
     {step === 2 && estimate.data && <form className="stack" onSubmit={event => { event.preventDefault(); booking.mutate() }}>
       <QuoteSummary quote={estimate.data} />
-      <p className="muted">{starts.replace('T', ' ')} to {ends.replace('T', ' ')}. Return to {branch?.city || 'the pickup branch'}.</p>
+      <p className="muted">{starts.replace('T', ' ')} to {ends.replace('T', ' ')}. Return to {destination?.name || returnBranch}.</p>
       {user?.role === 'customer' ? <>
-        <Field label="Contact phone"><input type="tel" value={phone} onChange={event => setPhone(event.target.value)} minLength={7} maxLength={32} placeholder="+212…" required /></Field>
-        <Field label="Payment preference"><Select value={method} onChange={event => setMethod(event.target.value)}><option value="at_agency">Pay at the agency</option><option value="bank_transfer">Request bank transfer instructions</option></Select></Field>
-        <label className="check-line"><input type="checkbox" required />I accept the rental terms shown below.</label>
+        <Field label={label('phone')}><input type="tel" value={phone} onChange={event => setPhone(event.target.value)} minLength={7} maxLength={32} placeholder="+212…" required /></Field>
+        <Field label={label('paymentPreference')}><Select value={method} onChange={event => setMethod(event.target.value)}><option value="at_agency">{label('agency')}</option><option value="bank_transfer">{label('bank')}</option></Select></Field>
+        <label className="check-line"><input type="checkbox" required />{label('terms')}</label>
         <p className="terms">{meta?.terms}</p>
         {meta?.demo && <p className="notice">Demo booking. Use fictional contact information.</p>}
         <ErrorBox error={booking.error} />
-        <button className="button primary wide" disabled={booking.isPending}>Submit reservation request</button>
-      </> : user ? <p className="notice">Sign in with a customer account to request this rental.</p> : <Link to={login} className="button primary wide">Sign in to request</Link>}
-      <button type="button" className="button outline wide" onClick={() => { booking.reset(); setStep(1) }}>Edit dates or extras</button>
+        <button className="button primary wide" disabled={booking.isPending}>{label('submitRental')}</button>
+      </> : user ? <p className="notice">Sign in with a customer account to request this rental.</p> : <Link to={login} className="button primary wide">{label('signInRequest')}</Link>}
+      <button type="button" className="button outline wide" onClick={() => { booking.reset(); setStep(1) }}>{label('editRental')}</button>
     </form>}
     {step === 3 && booking.data && <div className="stack">
       <div className="notice success"><Check size={20} /> Reference {booking.data.reference}</div>
       <p>Your branch will review the request. Track your pickup details and payment status in your account.</p>
       <Status value={booking.data.status} />
-      <Link className="button primary wide" to={'/account/bookings/' + booking.data.id}>View reservation</Link>
+      <Link className="button primary wide" to={'/account/bookings/' + booking.data.id}>{label('viewRental')}</Link>
     </div>}
   </section>
 }
