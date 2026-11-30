@@ -140,12 +140,13 @@ export function NewStaffBooking() {
       <form className="stack" onChange={() => { estimate.reset(); setDraft(undefined) }} onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
-        const input = { vehicle_id: Number(vehicle), branch_id: Number(branch), return_branch_id: Number(branch), starts_at: text(form, 'starts_at'), ends_at: text(form, 'ends_at'), options: [] }
+        const input = { vehicle_id: Number(vehicle), branch_id: Number(branch), return_branch_id: Number(text(form, 'return_branch_id') || branch), starts_at: text(form, 'starts_at'), ends_at: text(form, 'ends_at'), options: [] }
         setDraft({ input, customer_id: Number(customer), phone: text(form, 'phone'), key: crypto.randomUUID() })
         estimate.mutate(input)
       }}>
         <div className="form-grid">
-          <Field label="Pickup and return branch"><Select value={branch} onChange={event => { setBranch(event.target.value); setVehicle('') }} required><option value="">Select a branch</option>{branches?.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
+          <Field label="Pickup branch"><Select value={branch} onChange={event => { setBranch(event.target.value); setVehicle('') }} required><option value="">Select a branch</option>{branches?.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
+          <Field label="Return branch"><Select name="return_branch_id"><option value="">Same as pickup</option>{meta?.branches.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
           <Field label="Filter vehicles"><input value={search} onChange={event => { setSearch(event.target.value); setVehicle('') }} maxLength={80} placeholder="Make or model" /></Field>
           <Field label="Vehicle"><Select value={vehicle} onChange={event => setVehicle(event.target.value)} required><option value="">Select a vehicle</option>{vehicles.data?.data.map(item => <option value={item.id} key={item.id}>{item.reference} · {item.brand} {item.model}</option>)}</Select></Field>
           <Field label="Customer phone"><input name="phone" type="tel" minLength={7} maxLength={32} required /></Field>

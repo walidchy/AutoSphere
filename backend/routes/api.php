@@ -1,17 +1,21 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AccountRecoveryController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\CardController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ContentController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DocumentsController;
 use App\Http\Controllers\ExpensesController;
 use App\Http\Controllers\FleetController;
+use App\Http\Controllers\InboxController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\SalePaymentController;
 use App\Http\Controllers\SalesController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SupportController;
@@ -20,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
+    Route::post('webhooks/stripe', [CardController::class, 'webhook'])->middleware('throttle:stripe');
     Route::get('ready', function () {
         DB::connection()->getPdo();
         return ['status' => 'ready'];
@@ -39,12 +44,15 @@ Route::prefix('v1')->group(function () {
         Route::get('auth/me', fn (Request $request) => $request->user());
         Route::patch('auth/profile', [ProfileController::class, 'update']);
         Route::post('auth/password', [ProfileController::class, 'password'])->middleware('throttle:login');
-        Route::prefix('customer')->group(function () {
+        Route::post('auth/verify-email', [AccountRecoveryController::class, 'requestVerification'])->middleware('throttle:account-mail');
+        Route::prefix('customer')->middleware(\App\Http\Middleware\RequireVerifiedCustomer::class)->group(function () {
             Route::get('bookings', [BookingController::class, 'index']);
             Route::post('bookings', [BookingController::class, 'create']);
             Route::get('bookings/{booking}', [BookingController::class, 'show']);
             Route::post('bookings/{booking}/transition', [BookingController::class, 'transition']);
             Route::get('bookings/{booking}/invoice', [BookingController::class, 'invoice']);
+            Route::get('bookings/{booking}/payments', [CardController::class, 'history']);
+            Route::post('bookings/{booking}/checkout', [CardController::class, 'start'])->middleware('throttle:quote');
             Route::get('bookings/{booking}/documents', [DocumentsController::class, 'bookingIndex']);
             Route::post('bookings/{booking}/review', [ReviewController::class, 'create'])->middleware('throttle:lead');
             Route::get('documents/{document}', [DocumentsController::class, 'download'])->whereNumber('document');
@@ -52,6 +60,8 @@ Route::prefix('v1')->group(function () {
             Route::post('bookings/{booking}/changes', [BookingController::class, 'requestChange']);
             Route::get('sales', [SalesController::class, 'index']);
             Route::post('sales', [SalesController::class, 'create'])->middleware('throttle:lead');
+            Route::get('sales/{sale}/payments', [SalePaymentController::class, 'index'])->whereNumber('sale');
+            Route::get('sales/{sale}/payments/{payment}/receipt', [SalePaymentController::class, 'receipt'])->whereNumber(['sale', 'payment']);
             Route::get('sales/{sale}/quotations', [QuotationController::class, 'index'])->whereNumber('sale');
             Route::post('sales/{sale}/quotations/{quotation}/answer', [QuotationController::class, 'answer'])->whereNumber(['sale', 'quotation']);
             Route::get('sales/{sale}/quotations/{quotation}/pdf', [QuotationController::class, 'download'])->whereNumber(['sale', 'quotation']);
@@ -64,6 +74,9 @@ Route::prefix('v1')->group(function () {
             Route::post('support/{ticket}/replies', [SupportController::class, 'reply'])->middleware('throttle:support')->whereNumber('ticket');
             Route::post('support/{ticket}/close', [SupportController::class, 'close'])->whereNumber('ticket');
         });
+        Route::get('account/notifications', [InboxController::class, 'index']);
+        Route::post('account/notifications/read-all', [InboxController::class, 'readAll']);
+        Route::post('account/notifications/{notification}/read', [InboxController::class, 'read'])->whereUuid('notification');
 
         Route::prefix('staff')->group(function () {
             Route::get('dashboard', [AdminController::class, 'dashboard']);
@@ -104,6 +117,8 @@ Route::prefix('v1')->group(function () {
             Route::get('bookings/{booking}', [BookingController::class, 'show']);
             Route::post('bookings/{booking}/transition', [BookingController::class, 'transition']);
             Route::post('bookings/{booking}/payments', [BookingController::class, 'payment']);
+            Route::get('bookings/{booking}/payments', [CardController::class, 'history']);
+            Route::post('bookings/{booking}/payments/{checkout}/refund', [CardController::class, 'refund'])->whereUuid('checkout');
             Route::get('bookings/{booking}/invoice', [BookingController::class, 'invoice']);
             Route::get('bookings/{booking}/documents', [DocumentsController::class, 'bookingIndex']);
             Route::post('bookings/{booking}/documents', [DocumentsController::class, 'bookingUpload']);
@@ -111,6 +126,9 @@ Route::prefix('v1')->group(function () {
             Route::post('bookings/{booking}/changes/{change}/review', [BookingController::class, 'reviewChange'])->whereNumber('change');
             Route::get('sales', [SalesController::class, 'index']);
             Route::post('sales/{sale}/transition', [SalesController::class, 'transition'])->whereNumber('sale');
+            Route::get('sales/{sale}/payments', [SalePaymentController::class, 'index'])->whereNumber('sale');
+            Route::post('sales/{sale}/payments', [SalePaymentController::class, 'store'])->whereNumber('sale');
+            Route::get('sales/{sale}/payments/{payment}/receipt', [SalePaymentController::class, 'receipt'])->whereNumber(['sale', 'payment']);
             Route::get('sales/{sale}/quotations', [QuotationController::class, 'index'])->whereNumber('sale');
             Route::post('sales/{sale}/quotations', [QuotationController::class, 'issue'])->whereNumber('sale');
             Route::get('sales/{sale}/quotations/{quotation}/pdf', [QuotationController::class, 'download'])->whereNumber(['sale', 'quotation']);

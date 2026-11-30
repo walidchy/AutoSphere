@@ -132,7 +132,7 @@ class DocumentsController extends Controller
         $actor = $request->user();
         if ($staff) {
             Access::roles($actor, ['branch_manager', 'rental_agent']);
-            Access::branch($actor, $booking->branch_id);
+            Access::booking($actor, $booking);
         } else {
             abort_unless($actor->id === $booking->user_id, 404);
         }

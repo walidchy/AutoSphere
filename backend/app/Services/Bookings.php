@@ -17,7 +17,7 @@ final class Bookings
         $vehicle = Vehicle::listed()->findOrFail($input['vehicle_id']);
         $dates = RentalDates::from($input);
         $this->validateVehicle($vehicle, $input);
-        $this->availability->ensure($vehicle, $dates);
+        $this->availability->ensure($vehicle, $dates, (int) $input['return_branch_id']);
         $price = $this->pricing->quote($vehicle, $dates, $input['options'] ?? []);
         return $this->promotions->apply($price, $vehicle, $input['coupon'] ?? null, $customer);
     }
@@ -50,9 +50,9 @@ final class Bookings
                 Access::branch($actor, $vehicle->branch_id);
             }
             $dates = RentalDates::from($input);
-            $this->validateVehicle($vehicle, $input);
+            $this->validateVehicle($vehicle, $input, lock: true);
             $this->availability->expire($vehicle);
-            $this->availability->ensure($vehicle, $dates);
+            $this->availability->ensure($vehicle, $dates, (int) $input['return_branch_id']);
             $price = $this->pricing->quote($vehicle, $dates, $optionIds);
             $price = $this->promotions->apply($price, $vehicle, $input['coupon'] ?? null, $customer, lock: true);
             if (isset($input['expected_total'])) {
@@ -75,15 +75,18 @@ final class Bookings
             ]);
             $this->promotions->redeem($booking);
             Audit::record($actor, 'booking.created', 'booking', $booking->id, $booking->branch_id);
+            CustomerUpdates::record($customer->id, 'booking_requested', ['section' => 'booking', 'id' => $booking->id, 'reference' => $booking->reference]);
             return $booking;
         }, 3);
     }
 
-    private function validateVehicle(Vehicle $vehicle, array $input): void
+    private function validateVehicle(Vehicle $vehicle, array $input, bool $lock = false): void
     {
         abort_unless($vehicle->daily_rate > 0 && in_array($vehicle->status, ['available', 'rented', 'cleaning'], true), 409, 'This vehicle is currently unavailable for rent.');
         abort_unless($vehicle->branch_id === (int) $input['branch_id'], 422, 'Select the vehicle’s pickup branch.');
-        // Until fleet transfers can reserve the repositioning time, require same-branch return.
-        abort_unless($vehicle->branch_id === (int) $input['return_branch_id'], 422, 'This booking requires return to the pickup branch.');
+        $branches = DB::table('branches')->whereIn('id', [$vehicle->branch_id, (int) $input['return_branch_id']])->orderBy('id');
+        $branches = ($lock ? $branches->sharedLock() : $branches)->get(['id', 'active'])->keyBy('id');
+        abort_unless(($branches[$vehicle->branch_id]->active ?? false) && ($branches[(int) $input['return_branch_id']]->active ?? false),
+            422, 'Select active pickup and return branches.');
     }
 }

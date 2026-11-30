@@ -24,7 +24,7 @@ final class BookingChanges
             abort_if($dates->start->eq($booking->starts_at) && $dates->end->eq($booking->ends_at), 422, 'Choose different pickup or return times.');
         }
         abort_unless($booking->price_snapshot['currency'] === config('autosphere.currency'), 409, 'This booking uses a different currency.');
-        abort_if($this->availability->conflicts($vehicle, $dates, $booking->id), 409, 'The proposed times conflict with another commitment.');
+        abort_if($this->availability->conflicts($vehicle, $dates, $booking->id, $booking->return_branch_id), 409, 'The proposed times conflict with another commitment.');
 
         $price = $this->pricing->quote($vehicle, $dates, array_column($booking->price_snapshot['options'], 'id'));
         $original = $booking->price_snapshot;
@@ -77,6 +77,7 @@ final class BookingChanges
             }
             abort_unless($change->status === 'pending', 409, 'This request was already reviewed.');
             if ($data['status'] === 'approved') {
+                abort_if($this->finance->checkoutOpen($booking), 409, 'Wait for the card checkout to settle or expire before changing this reservation.');
                 $this->availability->expire($vehicle);
                 $dates = new RentalDates(\Carbon\CarbonImmutable::parse($change->starts_at), \Carbon\CarbonImmutable::parse($change->ends_at));
                 $proposal = json_decode($change->proposal, true, flags: JSON_THROW_ON_ERROR);
@@ -91,6 +92,9 @@ final class BookingChanges
             DB::table('booking_changes')->where('id', $id)->update(['status' => $data['status'], 'reviewed_by' => $actor->id,
                 'review_notes' => $data['review_notes'] ?? null, 'updated_at' => now()]);
             Audit::record($actor, 'booking.change_'.$data['status'], 'booking', $booking->id, $booking->branch_id, ['change_id' => $id]);
+            CustomerUpdates::record($booking->user_id, 'booking_change', [
+                'section' => 'booking', 'id' => $booking->id, 'reference' => $booking->reference, 'status' => $data['status'],
+            ]);
             return DB::table('booking_changes')->find($id);
         }, 3);
     }

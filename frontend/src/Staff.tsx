@@ -5,6 +5,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { roles, SignOut } from './Account'
 import { api, useMeta, useSession } from './api'
 import { SalesQuotations } from './SalesQuotations'
+import { SalePayments } from './SalePayments'
 import type { CalendarEntry, Lead, Page, User } from './types'
 import { dateLabel, ErrorBox, Field, Loading, nice, Paging, Select, Status } from './ui'
 
@@ -139,7 +140,7 @@ const salesSteps: Record<string, string[]> = { new: ['contacted', 'appointment_s
   appointment_scheduled: ['contacted', 'negotiation', 'lost'], negotiation: ['reserved', 'lost'], reserved: ['sold', 'lost'], sold: ['delivered'] }
 
 function SalesLead({ lead, role }: { lead: Lead; role?: string }) {
-  const permitted = lead.status === 'reserved' && role === 'sales_agent' ? [] : salesSteps[lead.status] || []
+  const permitted = role === 'accountant' || lead.status === 'reserved' && role === 'sales_agent' ? [] : salesSteps[lead.status] || []
   const [status, setStatus] = useState(permitted[0] || '')
   const client = useQueryClient()
   const save = useMutation({
@@ -151,15 +152,18 @@ function SalesLead({ lead, role }: { lead: Lead; role?: string }) {
     {!!permitted.length && <form className="stack" onSubmit={event => {
       event.preventDefault()
       const form = new FormData(event.currentTarget)
-      save.mutate({ status, appointment_at: form.get('appointment_at'), agreed_price: form.get('agreed_price') ? Math.round(Number(form.get('agreed_price')) * 100) : null, paperwork_verified: form.has('paperwork_verified') })
+      save.mutate({ status, appointment_at: form.get('appointment_at'), agreed_price: form.get('agreed_price') ? Math.round(Number(form.get('agreed_price')) * 100) : null,
+        required_deposit: form.get('required_deposit') ? Math.round(Number(form.get('required_deposit')) * 100) : null, paperwork_verified: form.has('paperwork_verified') })
     }}>
       <Field label="Next stage"><Select value={status} onChange={event => setStatus(event.target.value)}>{permitted.map(stage => <option value={stage} key={stage}>{nice(stage)}</option>)}</Select></Field>
       {status === 'appointment_scheduled' && <Field label="Appointment (business time)"><input type="datetime-local" name="appointment_at" required /></Field>}
-      {status === 'reserved' && <Field label="Agreed sale price"><input type="number" name="agreed_price" min="0.01" step="0.01" required /></Field>}
+      {status === 'reserved' && <><Field label="Agreed sale price"><input type="number" name="agreed_price" min="0.01" step="0.01" required /></Field>
+        <Field label="Reservation deposit (optional)"><input name="required_deposit" type="number" min="0" step="0.01" /></Field></>}
       {status === 'sold' && <label className="check-line"><input name="paperwork_verified" type="checkbox" required />I verified the offline sale paperwork.</label>}
       <ErrorBox error={save.error} /><button className="button outline" disabled={save.isPending}>Update inquiry</button>
     </form>}
-    <SalesQuotations saleId={lead.id} staff canIssue={['new', 'contacted', 'appointment_scheduled', 'negotiation'].includes(lead.status)} />
+    {role !== 'accountant' && <SalesQuotations saleId={lead.id} staff canIssue={['new', 'contacted', 'appointment_scheduled', 'negotiation'].includes(lead.status)} />}
+    <SalePayments lead={lead} staff />
   </article>
 }
 

@@ -1,21 +1,23 @@
 import { ChevronLeft, ChevronRight, CircleAlert, LoaderCircle } from 'lucide-react'
 import type { ReactNode, SelectHTMLAttributes } from 'react'
 import { message } from './api'
+import { useCommerceCopy } from './commerceCopy'
 
-export const money = (value: number, currency = 'MAD') =>
-  new Intl.NumberFormat('en-MA', { style: 'currency', currency, maximumFractionDigits: value % 100 === 0 ? 0 : 2 }).format(value / 100)
+export const money = (value: number, currency = 'MAD', locale = 'en') =>
+  new Intl.NumberFormat(locale + '-MA', { style: 'currency', currency, maximumFractionDigits: value % 100 === 0 ? 0 : 2 }).format(value / 100)
 
 export const nice = (status: string) => status.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
-export const dateLabel = (value: string, timezone = 'Africa/Casablanca') =>
-  new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value))
+export const dateLabel = (value: string, timezone = 'Africa/Casablanca', locale = 'en-GB') =>
+  new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value))
 
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null
   return <div className="error-box" role="alert"><CircleAlert size={18} />{message(error)}</div>
 }
 
-export function Loading({ label = 'Loading…' }: { label?: string }) {
-  return <div className="loading" role="status"><LoaderCircle size={21} />{label}</div>
+export function Loading({ label }: { label?: string }) {
+  const copy = useCommerceCopy()
+  return <div className="loading" role="status"><LoaderCircle size={21} />{label || copy('loading')}</div>
 }
 
 export function Field({ label, children }: { label: ReactNode; children: ReactNode }) {

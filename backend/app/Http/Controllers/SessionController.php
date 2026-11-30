@@ -18,11 +18,13 @@ class SessionController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'], 'email' => ['required', 'email', 'max:254', 'unique:users'],
             'password' => ['required', 'string', 'max:128', Password::min(12)],
+            'locale' => ['sometimes', 'in:en,fr,ar'],
         ]);
-        $user = User::create($data);
+        $user = User::create($data)->refresh();
         Auth::login($user);
         $request->session()->regenerate();
-        return response()->json($user->fresh(), 201);
+        AccountRecoveryController::sendVerification($user);
+        return response()->json($user, 201);
     }
 
     public function login(Request $request)

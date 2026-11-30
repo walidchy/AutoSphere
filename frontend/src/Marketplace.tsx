@@ -5,21 +5,35 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useMeta } from './api'
 import { PublishedReviews, useFaqs } from './Content'
 import { useLocale } from './locale'
+import { useCommerceCopy } from './commerceCopy'
+import { useToast } from './Toast'
 import { readVehicles, useShortlist } from './shortlist'
 import type { Meta, Page, Vehicle } from './types'
-import { ErrorBox, Field, Loading, money, Paging, Select } from './ui'
+import { ErrorBox, Field, money, Paging, Select } from './ui'
 
 type Mode = 'rent' | 'buy'
 
 function VehicleImage({ vehicle }: { vehicle: Vehicle }) {
+  const label = useCommerceCopy()
   return vehicle.image
     ? <img loading="lazy" src={vehicle.image} alt={vehicle.brand + ' ' + vehicle.model} />
-    : <div className="vehicle-placeholder"><CarFront size={42} strokeWidth={1.2} /><span>Photo unavailable</span></div>
+    : <div className="vehicle-placeholder"><CarFront size={42} strokeWidth={1.2} /><span>{label('photo')}</span></div>
+}
+
+function FleetSkeleton({ count = 3 }: { count?: number }) {
+  const label = useCommerceCopy()
+  return <div className="vehicle-grid fleet-skeleton" role="status" aria-label={label('loading')}>
+    {Array.from({ length: count }, (_, index) => <div className="vehicle-card skeleton-card" aria-hidden="true" key={index}>
+      <div className="skeleton-image" /><div className="skeleton-lines"><span /><span /><span /></div>
+    </div>)}
+  </div>
 }
 
 export function VehicleCard({ vehicle, mode = 'rent', search = '', meta }: { vehicle: Vehicle; mode?: Mode; search?: string; meta?: Meta }) {
   const { saved, compared, toggleSaved, toggleCompared } = useShortlist()
   const { t } = useLocale()
+  const label = useCommerceCopy()
+  const toast = useToast()
   const [error, setError] = useState<unknown>()
   const [saving, setSaving] = useState(false)
   const isSaved = saved.some(item => item.id === vehicle.id)
@@ -33,7 +47,7 @@ export function VehicleCard({ vehicle, mode = 'rent', search = '', meta }: { veh
       <Link to={'/vehicle/' + vehicle.slug + search} aria-label={'View ' + vehicle.brand + ' ' + vehicle.model}><VehicleImage vehicle={vehicle} /></Link>
       {category && <span className="image-category">{category}</span>}
       <button title={t.saved} aria-label={isSaved ? 'Remove from favorites' : 'Save to favorites'} aria-pressed={isSaved} className="icon-button save-button" disabled={saving}
-        onClick={async () => { setSaving(true); setError(undefined); try { await toggleSaved(vehicle) } catch (failure) { setError(failure) } finally { setSaving(false) } }}>
+        onClick={async () => { setSaving(true); setError(undefined); try { await toggleSaved(vehicle); toast(label(isSaved ? 'removed' : 'saved')) } catch (failure) { setError(failure) } finally { setSaving(false) } }}>
         <Heart size={18} fill={isSaved ? 'currentColor' : 'none'} />
       </button>
     </div>
@@ -43,7 +57,8 @@ export function VehicleCard({ vehicle, mode = 'rent', search = '', meta }: { veh
       <div className="spec-row">{vehicle.transmission && <span><Gauge size={15} />{vehicle.transmission}</span>}
         {vehicle.fuel && <span><Fuel size={15} />{vehicle.fuel}</span>}{vehicle.seats && <span><Users size={15} />{vehicle.seats} seats</span>}</div>
       <div className="vehicle-price"><div>{rate ? <><strong>{money(rate, meta?.currency)}</strong>{daily && <small> / day</small>}</> : <small>Enquire for pricing</small>}</div>
-        <button className="icon-button" aria-label={isCompared ? 'Remove from comparison' : 'Add to comparison'} aria-pressed={isCompared} title={t.compare} onClick={() => toggleCompared(vehicle)}><GitCompareArrows size={18} /></button></div>
+        <button className="icon-button" aria-label={isCompared ? 'Remove from comparison' : 'Add to comparison'} aria-pressed={isCompared} title={t.compare}
+          onClick={() => { toggleCompared(vehicle); toast(label(isCompared ? 'compareRemove' : 'compared')) }}><GitCompareArrows size={18} /></button></div>
       <ErrorBox error={error} />
     </div>
   </article>
@@ -81,7 +96,7 @@ function SearchPanel({ meta }: { meta?: Meta }) {
         </Select>
       </Field>
       {mode === 'rent' ? <>
-        <Field label={<><MapPin size={14} /> {t.dropoff}</>}><Select aria-label={t.dropoff} value={branch} disabled><option value="">Same as pickup</option>{meta?.branches.map(location => <option key={location.id} value={location.id}>{location.city}</option>)}</Select></Field>
+        <Field label={<><MapPin size={14} /> {t.dropoff}</>}><Select name="return_branch"><option value="">{t.sameBranch}</option>{meta?.branches.map(location => <option key={location.id} value={location.id}>{location.city}</option>)}</Select></Field>
         <Field label={<><CalendarDays size={14} /> {t.pickupDate}</>}><input type="datetime-local" name="starts_at" /></Field>
         <Field label={<><CalendarDays size={14} /> {t.returnDate}</>}><input type="datetime-local" name="ends_at" /></Field>
       </> : <>
@@ -119,6 +134,7 @@ function AgencyMap({ meta }: { meta?: Meta }) {
 
 export function Home() {
   const { locale, t } = useLocale()
+  const label = useCommerceCopy()
   const { data: meta } = useMeta()
   const faqs = useFaqs()
   const [mode, setMode] = useState<Mode>('rent')
@@ -160,7 +176,7 @@ export function Home() {
         <div><p className="eyebrow"><span />{t.featured}</p><h2>{content?.collection_heading || 'Find your next drive.'}</h2></div>
         <div className="segmented"><button className={mode === 'rent' ? 'selected' : ''} aria-pressed={mode === 'rent'} onClick={() => setMode('rent')}>{t.rent}</button><button className={mode === 'buy' ? 'selected' : ''} aria-pressed={mode === 'buy'} onClick={() => setMode('buy')}>{t.buy}</button></div>
       </div>
-      {featured.isError ? <ErrorBox error={featured.error} /> : featured.isPending ? <Loading label="Loading the collection…" /> :
+      {featured.isError ? <ErrorBox error={featured.error} /> : featured.isPending ? <FleetSkeleton /> :
         featured.data.data.length ? <div className="vehicle-grid">{featured.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} />)}</div> :
           <div className="empty">The featured collection is being updated.</div>}
       <div className="section-actions"><Link className="button outline" to={'/' + mode}>View {mode === 'rent' ? 'all rentals' : 'vehicles for sale'}</Link>{meta?.demo && <small>{t.demo} · Vehicle photos are illustrative.</small>}</div>
@@ -182,7 +198,7 @@ export function Home() {
       </div>
       <AgencyMap meta={meta} />
     </section>
-    {!!recent.length && <section className="wrap recent-section"><h2>Recently viewed</h2><div className="vehicle-grid">
+    {!!recent.length && <section className="wrap recent-section"><h2>{label('recent')}</h2><div className="vehicle-grid">
       {recent.map(vehicle => <VehicleCard vehicle={vehicle} key={vehicle.id} meta={meta} />)}
     </div></section>}
     <PublishedReviews />
@@ -202,9 +218,11 @@ export function Home() {
   </>
 }
 
-const accepted = ['q', 'branch', 'brand', 'category', 'fuel', 'transmission', 'condition', 'sort', 'page', 'starts_at', 'ends_at', 'min_price', 'max_price', 'seats', 'year', 'max_mileage']
+const accepted = ['q', 'branch', 'return_branch', 'brand', 'category', 'fuel', 'transmission', 'condition', 'sort', 'page', 'starts_at', 'ends_at', 'min_price', 'max_price', 'seats', 'year', 'max_mileage']
 
 export function Catalog({ mode }: { mode: Mode }) {
+  const label = useCommerceCopy()
+  const { t } = useLocale()
   const [params, setParams] = useSearchParams()
   const [layout, setLayout] = useState<'grid' | 'list'>('grid')
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -231,47 +249,49 @@ export function Catalog({ mode }: { mode: Mode }) {
     setFiltersOpen(false)
   }
   const category = meta?.categories.find(item => String(item.id) === params.get('category'))
+  const itinerary = new URLSearchParams([...params].filter(([key]) => ['starts_at', 'ends_at', 'return_branch'].includes(key)))
   const cycle = !!category && /bicycl|bike|scooter/.test(category.slug)
   return <main className="wrap catalog">
-    <div className="page-heading"><p className="eyebrow"><span /> AUTOSPHERE FLEET</p><h1>{mode === 'rent' ? 'Find a rental.' : 'Find your next vehicle.'}</h1>
-      <p>{mode === 'rent' ? 'Search by pickup branch and travel dates to check availability.' : 'Browse vehicles for sale and request a viewing or test drive.'}</p></div>
+    <div className="page-heading"><p className="eyebrow"><span />{t.featured}</p><h1>{label(mode === 'rent' ? 'rentalHeading' : 'saleHeading')}</h1>
+      <p>{label(mode === 'rent' ? 'rentalIntro' : 'saleIntro')}</p></div>
     <div className="catalog-layout">
       <aside className={'filter-panel ' + (filtersOpen ? 'filters-open' : '')}>
-        <div className="filter-heading"><h2>Filters</h2><div><button className="text-button" onClick={() => setParams({})}>Clear</button><button className="icon-button close-filters" aria-label="Close filters" onClick={() => setFiltersOpen(false)}><X size={17} /></button></div></div>
+        <div className="filter-heading"><h2>{label('filters')}</h2><div><button className="text-button" onClick={() => setParams({})}>{label('clear')}</button><button className="icon-button close-filters" aria-label="Close filters" onClick={() => setFiltersOpen(false)}><X size={17} /></button></div></div>
         <form key={params.toString()} className="stack" onSubmit={apply}>
-          <Field label="Search"><input name="q" defaultValue={params.get('q') || ''} maxLength={80} placeholder="Make or model" /></Field>
+          <Field label={t.search}><input name="q" defaultValue={params.get('q') || ''} maxLength={80} placeholder={label('findModel')} /></Field>
           <Field label="Location"><Select name="branch" defaultValue={params.get('branch') || ''}><option value="">All locations</option>{meta?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.city}</option>)}</Select></Field>
           <Field label="Category"><Select name="category" defaultValue={params.get('category') || ''}><option value="">All categories</option>{meta?.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
           <Field label="Brand"><Select name="brand" defaultValue={params.get('brand') || ''}><option value="">All brands</option>{meta?.brands.map(brand => <option key={brand}>{brand}</option>)}</Select></Field>
           {mode === 'rent' ? <>
+            <Field label={t.dropoff}><Select name="return_branch" defaultValue={params.get('return_branch') || ''}><option value="">{t.sameBranch}</option>{meta?.branches.map(item => <option key={item.id} value={item.id}>{item.city}</option>)}</Select></Field>
             <Field label="Pickup time"><input type="datetime-local" name="starts_at" defaultValue={params.get('starts_at') || ''} /></Field>
             <Field label="Return time"><input type="datetime-local" name="ends_at" defaultValue={params.get('ends_at') || ''} /></Field>
           </> : <Field label="Condition"><Select name="condition" defaultValue={params.get('condition') || ''}><option value="">Any condition</option><option value="new">New</option><option value="used">Used</option></Select></Field>}
           <Field label={mode === 'rent' ? 'Max. daily rate (' + (meta?.currency || 'MAD') + ')' : 'Max. price (' + (meta?.currency || 'MAD') + ')'}><input type="number" min="1" max="10000000" name="max_price" defaultValue={params.get('max_price') ? Number(params.get('max_price')) / 100 : ''} /></Field>
           {!cycle && <><Field label="Fuel"><Select name="fuel" defaultValue={params.get('fuel') || ''}><option value="">All fuel types</option>{['Petrol', 'Diesel', 'Hybrid', 'Electric'].map(fuel => <option key={fuel}>{fuel}</option>)}</Select></Field>
             <Field label="Transmission"><Select name="transmission" defaultValue={params.get('transmission') || ''}><option value="">All transmissions</option><option>Automatic</option><option>Manual</option></Select></Field></>}
-          <button className="button primary"><Search size={17} />Apply filters</button>
+          <button className="button primary"><Search size={17} />{label('apply')}</button>
         </form>
       </aside>
       <section aria-label="Vehicle results">
         <div className="result-toolbar">
-          <button className="button outline mobile-filters" onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} />Filters</button>
+          <button className="button outline mobile-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} />{label('filters')}</button>
           <span aria-live="polite">{results.data ? results.data.total + ' vehicles' : 'Fleet results'}</span>
           <div className="toolbar-controls">
-            <Select aria-label="Sort vehicles" value={params.get('sort') || 'recommended'} onChange={event => update('sort', event.target.value)}>
-              <option value="recommended">Recommended</option><option value="price_asc">Lowest price</option><option value="price_desc">Highest price</option><option value="newest">Newest model</option>
+            <Select aria-label={label('sort')} value={params.get('sort') || 'recommended'} onChange={event => update('sort', event.target.value)}>
+              <option value="recommended">{label('recommended')}</option><option value="price_asc">{label('lowest')}</option><option value="price_desc">{label('highest')}</option><option value="newest">{label('newest')}</option>
             </Select>
             <button className="icon-button" aria-label="Grid view" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}><Grid2X2 size={17} /></button>
             <button className="icon-button" aria-label="List view" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={18} /></button>
           </div>
         </div>
         <ErrorBox error={results.error} />
-        {results.isPending ? <Loading label="Searching vehicles…" /> : results.data?.data.length ? <>
+        {results.isPending ? <FleetSkeleton /> : results.data?.data.length ? <>
           <div className={'vehicle-grid catalog-grid ' + (layout === 'list' ? 'list-layout' : '')}>
-            {results.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} search={mode === 'buy' ? '?mode=buy' : params.get('starts_at') && params.get('ends_at') ? '?' + new URLSearchParams({ starts_at: params.get('starts_at')!, ends_at: params.get('ends_at')! }) : ''} />)}
+            {results.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} search={mode === 'buy' ? '?mode=buy' : itinerary.size ? '?' + itinerary : ''} />)}
           </div>
           <Paging current={results.data.current_page} last={results.data.last_page} go={page => update('page', String(page))} />
-        </> : !results.isError && <div className="empty"><CarFront size={35} /><h3>No vehicles found</h3><p>Try another location, category, or set of dates.</p><button className="button outline" onClick={() => setParams({})}>Clear filters</button></div>}
+        </> : !results.isError && <div className="empty"><CarFront size={35} /><h3>{label('noVehicles')}</h3><p>{label('tryFilters')}</p><button className="button outline" onClick={() => setParams({})}>{label('clear')}</button></div>}
       </section>
     </div>
   </main>

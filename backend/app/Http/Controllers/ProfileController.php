@@ -13,6 +13,7 @@ class ProfileController extends Controller
     {
         $data = $request->validate([
             'name' => 'required|string|max:100', 'phone' => ['nullable', 'string', 'min:7', 'max:32', 'regex:/^[+0-9 ().-]+$/'],
+            'locale' => 'sometimes|in:en,fr,ar', 'email_updates' => 'sometimes|boolean',
         ]);
         $user = $request->user();
         $user->forceFill($data)->save();

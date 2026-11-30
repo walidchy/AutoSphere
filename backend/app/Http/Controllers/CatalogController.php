@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Vehicle;
 use App\Services\Availability;
 use App\Services\Bookings;
+use App\Services\CustomerUpdates;
 use App\Services\RentalDates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,16 +23,18 @@ class CatalogController extends Controller
             'utc_offset_seconds' => now(config('autosphere.timezone'))->getOffset(),
             'business_date' => now(config('autosphere.timezone'))->toDateString(),
             'demo' => config('autosphere.demo'), 'terms' => config('autosphere.rent_terms'),
+            'verify_email' => config('autosphere.require_verified_email'), 'email_delivery' => CustomerUpdates::mailEnabled(),
             'homepage' => $home ? json_decode($home, true, flags: JSON_THROW_ON_ERROR) : [],
         ];
     }
 
-    public function index(Request $request)
+    public function index(Request $request, Availability $availability)
     {
         $data = $request->validate([
             'mode' => 'sometimes|in:rent,buy', 'q' => 'sometimes|string|max:80',
             'brand' => 'sometimes|string|max:80', 'year' => 'sometimes|integer|min:1900|max:2100',
             'branch' => 'sometimes|integer|min:1', 'category' => 'sometimes|integer|min:1',
+            'return_branch' => 'sometimes|integer|min:1',
             'fuel' => 'sometimes|string|max:40', 'transmission' => 'sometimes|string|max:40',
             'condition' => 'sometimes|in:new,used', 'seats' => 'sometimes|integer|min:1|max:100',
             'max_mileage' => 'sometimes|integer|min:0|max:3000000',
@@ -63,14 +66,11 @@ class CatalogController extends Controller
         }
         if (isset($data['starts_at'], $data['ends_at'])) {
             $dates = RentalDates::from($data);
-            $query->where('daily_rate', '>', 0)->whereIn('status', ['available', 'rented', 'cleaning'])
-                ->whereNotExists(function ($query) use ($dates) {
-                    $query->selectRaw('1')->from('allocations')->whereColumn('allocations.vehicle_id', 'vehicles.id')
-                        ->where('ends_at', '>', $dates->start)
-                        ->whereRaw("allocations.starts_at < CAST(? AS timestamptz) + vehicles.buffer_minutes * INTERVAL '1 minute'", [$dates->end])
-                        ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
-                })->whereNotExists(fn ($query) => $query->selectRaw('1')->from('bookings')
-                    ->whereColumn('bookings.vehicle_id', 'vehicles.id')->whereIn('status', Availability::OUT)->where('ends_at', '<=', now()));
+            $query->where('daily_rate', '>', 0)->whereIn('status', ['available', 'rented', 'cleaning']);
+            $destination = isset($data['return_branch']) ? (int) $data['return_branch'] : null;
+            abort_if($destination && !DB::table('branches')->where('id', $destination)->where('active', true)->exists(),
+                422, 'Choose an active return branch.');
+            $availability->available($query, $dates, $destination);
         }
         match ($data['sort'] ?? 'recommended') {
             'price_asc' => $query->orderBy($price),
