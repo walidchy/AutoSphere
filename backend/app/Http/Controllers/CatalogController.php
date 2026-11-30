@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Vehicle;
 use App\Services\Availability;
 use App\Services\Bookings;
@@ -16,7 +17,7 @@ class CatalogController extends Controller
     {
         $home = DB::table('site_content')->where('key', 'homepage')->value('published');
         return [
-            'branches' => DB::table('branches')->where('active', true)->orderBy('id')->get(),
+            'branches' => Branch::where('active', true)->orderBy('id')->get(),
             'categories' => DB::table('categories')->orderBy('name')->get(),
             'brands' => Vehicle::listed()->distinct()->orderBy('brand')->pluck('brand'),
             'currency' => config('autosphere.currency'), 'timezone' => config('autosphere.timezone'),
@@ -68,8 +69,15 @@ class CatalogController extends Controller
             $dates = RentalDates::from($data);
             $query->where('daily_rate', '>', 0)->whereIn('status', ['available', 'rented', 'cleaning']);
             $destination = isset($data['return_branch']) ? (int) $data['return_branch'] : null;
-            abort_if($destination && !DB::table('branches')->where('id', $destination)->where('active', true)->exists(),
-                422, 'Choose an active return branch.');
+            $branches = Branch::where('active', true)->get()->keyBy('id');
+            $returnBranch = $destination ? $branches->get($destination) : null;
+            abort_if($destination && !$returnBranch, 422, 'Choose an active return branch.');
+            if ($returnBranch && !$returnBranch->openAt($dates->end)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['ends_at' => __('autosphere.branch_return_closed')]);
+            }
+            $eligible = $branches->filter(fn (Branch $branch) => $branch->openAt($dates->start)
+                && ($returnBranch || $branch->openAt($dates->end)))->keys();
+            $query->whereIn('branch_id', $eligible);
             $availability->available($query, $dates, $destination);
         }
         match ($data['sort'] ?? 'recommended') {

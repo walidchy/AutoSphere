@@ -34,7 +34,7 @@ class ReleaseCheck extends Command
         $check('Application encryption key', fn () => filled(config('app.key')));
         $check('PostgreSQL connection and migrations', fn () => DB::getDriverName() === 'pgsql'
             && DB::selectOne('select 1 as alive')->alive && Schema::hasTable('notifications') && Schema::hasTable('card_checkouts')
-            && Schema::hasTable('vehicle_transfers'));
+            && Schema::hasTable('vehicle_transfers') && Schema::hasColumn('branches', 'opening_hours'));
         $check('Session table', fn () => config('session.driver') !== 'database' || Schema::hasTable(config('session.table')));
         $check('Database queue and failed jobs tables', fn () => config('queue.default') !== 'database'
             || (Schema::hasTable('jobs') && Schema::hasTable('failed_jobs')));

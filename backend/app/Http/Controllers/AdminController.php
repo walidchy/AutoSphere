@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\Branch;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\Access;
@@ -12,6 +13,7 @@ use App\Services\VehicleTransfers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Password;
 
 class AdminController extends Controller
@@ -125,7 +127,7 @@ class AdminController extends Controller
     {
         Access::roles($request->user(), []);
         return [
-            'branches' => DB::table('branches')->orderBy('id')->get(),
+            'branches' => Branch::orderBy('id')->get(),
             'categories' => DB::table('categories')->orderBy('name')->get(),
             'options' => DB::table('rental_options')->orderBy('name')->get(),
             'employees' => User::whereIn('role', Access::ROLES)->orderBy('name')->get(['id', 'name', 'email', 'role', 'branch_id', 'active']),
@@ -136,23 +138,49 @@ class AdminController extends Controller
     public function branch(Request $request, ?int $id = null)
     {
         Access::roles($request->user(), []);
+        $weekdays = implode(',', Branch::DAYS);
         $data = $request->validate([
             'name' => 'required|string|max:100', 'city' => 'required|string|max:100', 'address' => 'required|string|max:200',
             'latitude' => 'nullable|numeric|between:-90,90', 'longitude' => 'nullable|numeric|between:-180,180',
             'active' => 'required|boolean',
+            'phone' => 'nullable|string|max:40|regex:/^[+0-9(). \-]+$/D', 'email' => 'nullable|email:rfc|max:254',
+            'pickup_instructions' => 'nullable|string|max:1200', 'return_instructions' => 'nullable|string|max:1200',
+            'opening_hours' => 'nullable|array:'.$weekdays.'|required_array_keys:'.$weekdays,
+            'opening_hours.*' => 'nullable|array:opens,closes|required_array_keys:opens,closes',
+            'opening_hours.*.opens' => 'date_format:H:i',
+            'opening_hours.*.closes' => 'date_format:H:i',
+            'closed_dates' => 'nullable|array|list|max:366',
+            'closed_dates.*' => 'required|distinct|date_format:Y-m-d',
         ]);
+        foreach ($data['opening_hours'] ?? [] as $day => $hours) {
+            if ($hours && $hours['closes'] <= $hours['opens']) {
+                throw ValidationException::withMessages(['opening_hours.'.$day.'.closes' => __('autosphere.branch_hours_order')]);
+            }
+        }
         return DB::transaction(function () use ($request, $data, $id) {
-            if ($id && !$data['active']) {
-                abort_unless(DB::table('branches')->lockForUpdate()->find($id), 404);
+            $branch = $id ? Branch::lockForUpdate()->findOrFail($id) : new Branch();
+            $branch->fill($data);
+            if ($branch->exists && (!$branch->active || $branch->isDirty(['opening_hours', 'closed_dates']))) {
                 $commitments = Booking::where(fn ($q) => $q->where('branch_id', $id)->orWhere('return_branch_id', $id))
                     ->whereIn('status', [...Availability::COMMITTED, 'returned', 'under_inspection'])
                     ->where(fn ($q) => $q->where('status', '!=', 'pending_confirmation')->orWhereExists(fn ($allocation) => $allocation
                         ->selectRaw('1')->from('allocations')->whereColumn('allocations.booking_id', 'bookings.id')->where('expires_at', '>', now())));
-                abort_if($commitments->exists(), 409, 'Complete or cancel this branch’s open reservations before deactivating it.');
-                abort_if(VehicleTransfers::open()->where(fn ($q) => $q->where('origin_id', $id)->orWhere('destination_id', $id))->exists(),
-                    409, 'Complete or cancel this branch’s open transfers before deactivating it.');
+                if (!$branch->active) {
+                    abort_if($commitments->exists(), 409, 'Complete or cancel this branch’s open reservations before deactivating it.');
+                    abort_if(VehicleTransfers::open()->where(fn ($q) => $q->where('origin_id', $id)->orWhere('destination_id', $id))->exists(),
+                        409, 'Complete or cancel this branch’s open transfers before deactivating it.');
+                } else {
+                    foreach ($commitments->where('ends_at', '>=', now())->cursor() as $booking) {
+                        $closesPickup = $booking->branch_id === $id && $booking->starts_at->isFuture() && !$branch->openAt($booking->starts_at);
+                        $closesReturn = $booking->return_branch_id === $id && !$branch->openAt($booking->ends_at);
+                        abort_if($closesPickup || $closesReturn, 409, __('autosphere.branch_hours_commitment'));
+                    }
+                }
             }
-            return $this->upsert($request, 'branches', $data, $id);
+            $branch->save();
+            Audit::record($request->user(), 'branches.saved', 'branches', $branch->id, $branch->id);
+
+            return $branch->refresh();
         });
     }
 
