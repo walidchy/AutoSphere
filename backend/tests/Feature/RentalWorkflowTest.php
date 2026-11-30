@@ -74,6 +74,47 @@ class RentalWorkflowTest extends TestCase
         $this->postJson('/api/v1/catalog/quote', [...$quote, 'starts_at' => '2027-02-31T10:00'])->assertUnprocessable();
     }
 
+    public function test_staff_search_checks_role_and_branch_for_matching_records(): void
+    {
+        $origin = $this->vehicle->branch_id;
+        $destination = $this->otherBranchAgent->branch_id;
+        $manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $origin]);
+        $staff = User::factory()->create(['role' => 'fleet_manager', 'branch_id' => $origin, 'name' => 'Searchable employee']);
+        $this->vehicle->update(['reference' => 'Searchable-Vehicle']);
+        $this->customer->update(['name' => 'Searchable Customer']);
+        $booking = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $this->rental())->assertCreated()->json('id');
+        DB::table('bookings')->where('id', $booking)->update(['reference' => 'Searchable-Rental']);
+        DB::table('payments')->insert([
+            'booking_id' => $booking, 'user_id' => $manager->id, 'request_key' => Str::uuid()->toString(),
+            'type' => 'rental_payment', 'method' => 'card', 'amount' => 35000, 'provider_reference' => 'Searchable-Payment',
+        ]);
+        DB::table('invoices')->insert([
+            'booking_id' => $booking, 'reference' => 'Searchable-Invoice', 'snapshot' => '{}', 'created_at' => now(),
+        ]);
+        DB::table('documents')->insert([
+            'booking_id' => $booking, 'uploaded_by' => $manager->id, 'kind' => 'contract', 'title' => 'Searchable Contract',
+            'storage_key' => 'demo-fixture', 'mime' => 'application/pdf', 'bytes' => 100,
+        ]);
+        DB::table('support_tickets')->insert([
+            'user_id' => $this->customer->id, 'branch_id' => $destination, 'subject' => 'Searchable Ticket', 'message' => 'Synthetic fixture',
+        ]);
+        $url = '/api/v1/staff/search?q=Searchable';
+        $this->getJson($url)->assertForbidden();
+        $this->actingAs($this->otherBranchAgent)->getJson($url)->assertExactJson([]);
+        $fleet = $this->actingAs($staff)->getJson($url)->assertOk()->json();
+        $this->assertSame(['vehicles'], array_column($fleet, 'kind'));
+        $groups = $this->actingAs($manager)->getJson($url)->assertOk()->json();
+        $this->assertSame(['vehicles', 'reservations', 'invoices', 'payments', 'contracts', 'customers'], array_column($groups, 'kind'));
+        $this->assertSame('/staff/bookings/'.$booking, $groups[1]['items'][0]['path']);
+        $this->assertSame('/staff/customers?customer='.$this->customer->id, $groups[5]['items'][0]['path']);
+        $this->actingAs($this->otherBranchAgent)->getJson('/api/v1/staff/customers?customer='.$this->customer->id)->assertJsonPath('total', 0);
+        $all = $this->actingAs($this->owner)->getJson($url)->assertOk()->json();
+        $this->assertContains('support', array_column($all, 'kind'));
+        $this->assertContains('employees', array_column($all, 'kind'));
+        $this->getJson('/api/v1/staff/search?q=%25%25')->assertExactJson([]);
+        $this->getJson('/api/v1/staff/search?q=x')->assertUnprocessable();
+    }
+
     public function test_branch_transfer_blocks_incompatible_rentals_and_requires_destination_check_in(): void
     {
         $origin = $this->vehicle->branch_id;

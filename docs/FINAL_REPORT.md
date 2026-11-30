@@ -55,16 +55,16 @@ The current role model includes owner, branch manager, rental agent, sales agent
 
 ## Implementation and verification
 
-- **Backend**. Native PHP 8.2 and PostgreSQL 18. PHPUnit passed 27 tests and 369 assertions, including two real concurrent booking workers, overlap and maintenance checks, hourly pricing, pickup reminders, status transitions, financial idempotency, branch isolation, document access, date amendments, expense approval, sales quotations, staff access revocation, transfer conflicts, and branch closures.
+- **Backend**. Native PHP 8.2 and PostgreSQL 18. PHPUnit passed 29 tests and 391 assertions, including two concurrent booking workers, overlap and maintenance checks, pricing, reminders, lifecycle transitions, financial idempotency, branch isolation, private documents, expense approval, sales quotations, staff access revocation, transfer conflicts, branch closures, scoped search, and allowed and denied CORS preflights.
 - **Frontend**. ESLint, TypeScript, and the production Vite build passed. Vitest passed 3 display tests.
-- **Browser**. Six Chromium scenarios cover mobile and tablet layouts, browsing, favorites, comparison, RTL, customer registration, one-way booking, inbox read state, sales inquiry, handover and return, invoices, private PDF upload, maintenance, CMS publishing, staff deactivation, a branch transfer, and a rental attempt during a branch holiday. The screenshots were taken from the running application using synthetic records. [Portfolio screenshots](screenshots/)
+- **Browser**. Seven Chromium scenarios cover mobile and tablet layouts, browsing, favorites, comparison, RTL, customer registration, one-way booking, inbox read state, sales inquiry, handover and return, invoices, private PDF upload, maintenance, CMS publishing, staff deactivation, a branch transfer, a branch holiday, and keyboard search. The screenshots were taken from the running application using synthetic records. [Portfolio screenshots](screenshots/)
 - **Dependency audits**. Composer and npm reported zero advisories in the locked dependency sets during verification.
-- **Performance**. A local production build reported a 483.96 kB main JavaScript chunk and a 420.61 kB separately loaded finance chunk. The main and finance chunks were approximately 145 kB and 120 kB gzip. Production load, network, and Core Web Vitals measurements remain open.
+- **Performance**. A local production build reported a 490.23 kB main JavaScript chunk and a 420.61 kB separately loaded finance chunk. The main and finance chunks were approximately 147 kB and 120 kB gzip. Production load, network, and Core Web Vitals measurements remain open.
 - **Accessibility**. Mobile and desktop navigation, dialog accessibility primitives, visible focus, RTL direction, and reduced motion are present. Screen-reader, contrast, and cross-browser audits remain open.
 
 ## Requirement inventory
 
-Each numbered requirement in the brief counts once. The strict completion percentage counts only sections marked **Completed and verified**, divided by all 72 sections. This is a section count. It assigns the same weight to each section and gives no completion credit for partial functionality. The current inventory contains 5 completed and verified, 64 partially implemented, and 3 unimplemented sections. The strict count is 5/72, approximately 7%.
+Each numbered requirement in the brief counts once. The strict completion percentage counts only sections marked **Completed and verified**, divided by all 72 sections. This is a section count. It assigns the same weight to each section and gives no completion credit for partial functionality. The current inventory contains 5 completed and verified, 66 partially implemented, and 1 unimplemented section. The strict count is 5/72, approximately 7%.
 
 | Brief section | Status | Implementation and open work |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ Each numbered requirement in the brief counts once. The strict completion percen
 | 43. Notifications | Partially implemented | Customer inbox, scoped read state, payment and operational notices, email preferences, localized queued email templates, and configurable delivery are present. Real provider delivery and advanced notification automation remain open. |
 | 44. Automations | Partially implemented | Hold expiry, overdue notices, and idempotent 24-hour pickup reminders are scheduled. Document-expiry, compliance, and delivery automation remain open. |
 | 45. CRUD quality | Partially implemented | Fleet, branches, categories, options, promotions, and other connected management screens work. Bulk actions and complete resource history remain open. |
-| 46. Command center | Not implemented | The catalog and customers have search. Cross-module command center remains open. |
+| 46. Command center | Partially implemented | Ctrl+K and Command+K open grouped search with keyboard navigation, recent pages, and creation shortcuts. Vehicle, rental, rental invoice, rental payment, rental contract, customer, inquiry, maintenance, employee, and ticket results honor branch and role access. Purchase payments and documents are outside the current index. |
 | 47. Motion | Partially implemented | Loading, error, empty states, and reduced-motion CSS are present. Branded Lottie animations remain open. |
 | 48. Error states | Partially implemented | Custom 404 and API error states are present. Dedicated offline, maintenance, and full error recovery screens remain open. |
 | 49. Responsive design | Partially implemented | Desktop and mobile Chromium tests, keyboard focus, modal focus handling, and reduced motion are present. Independent accessibility testing remains open. |

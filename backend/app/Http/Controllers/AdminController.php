@@ -112,12 +112,17 @@ class AdminController extends Controller
     {
         $actor = $request->user();
         Access::roles($actor, ['branch_manager', 'rental_agent', 'support']);
-        $q = $request->validate(['q' => 'sometimes|string|max:100'])['q'] ?? '';
+        $filters = $request->validate(['q' => 'sometimes|string|max:100', 'customer' => 'sometimes|integer|min:1']);
+        $q = $filters['q'] ?? '';
         $query = User::where('role', 'customer')->where(fn ($user) => $user
             ->whereRaw('lower(name) like ?', ['%'.addcslashes(strtolower($q), '\\%_').'%'])
             ->orWhere('email', strtolower($q)));
+        if (isset($filters['customer'])) {
+            $query->whereKey($filters['customer']);
+        }
         if ($actor->role !== 'owner') {
-            $query->where(fn ($users) => $users->whereIn('id', fn ($s) => $s->select('user_id')->from('bookings')->where('branch_id', $actor->branch_id ?? -1))
+            $query->where(fn ($users) => $users->whereIn('id', fn ($s) => $s->select('user_id')->from('bookings')
+                ->where(fn ($location) => $location->where('branch_id', $actor->branch_id ?? -1)->orWhere('return_branch_id', $actor->branch_id ?? -1)))
                 ->orWhere('email', strtolower($q)));
         }
         return $query->orderBy('name')->paginate(20, ['id', 'name', 'email', 'created_at']);

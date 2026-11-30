@@ -18,6 +18,7 @@ use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SalePaymentController;
 use App\Http\Controllers\SalesController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\StaffSearchController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\VehicleTransfersController;
 use Illuminate\Http\Request;
@@ -81,6 +82,7 @@ Route::prefix('v1')->group(function () {
         Route::post('account/notifications/{notification}/read', [InboxController::class, 'read'])->whereUuid('notification');
 
         Route::prefix('staff')->group(function () {
+            Route::get('search', StaffSearchController::class)->middleware('throttle:staff-search');
             Route::get('dashboard', [AdminController::class, 'dashboard']);
             Route::get('customers', [AdminController::class, 'customers']);
             Route::get('support', [SupportController::class, 'index']);
