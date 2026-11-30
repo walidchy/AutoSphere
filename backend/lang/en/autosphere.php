@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'class_disabled' => 'This category is unavailable for class reservations.',
+    'class_unavailable' => 'No vehicle in this class is available for the selected itinerary.',
     'branch_pickup_closed' => 'Choose a pickup time during this branch’s opening hours.',
     'branch_return_closed' => 'Choose a return time during this branch’s opening hours.',
     'branch_hours_order' => 'Choose a closing time after the opening time.',

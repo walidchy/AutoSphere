@@ -74,6 +74,28 @@ class RentalWorkflowTest extends TestCase
         $this->postJson('/api/v1/catalog/quote', [...$quote, 'starts_at' => '2027-02-31T10:00'])->assertUnprocessable();
     }
 
+    public function test_class_booking_requires_an_enabled_category_and_commits_an_actual_vehicle(): void
+    {
+        $category = $this->vehicle->category_id;
+        $request = [...$this->rental(), 'class_category_id' => $category];
+        $quote = '/api/v1/catalog/quote';
+        $this->postJson($quote, $request)->assertUnprocessable()->assertJsonValidationErrors('vehicle_id');
+        unset($request['vehicle_id']);
+        $this->postJson($quote, $request)->assertUnprocessable();
+        $this->actingAs($this->owner)->postJson('/api/v1/staff/categories/'.$category, [
+            'name' => 'Compact', 'class_reservations' => true,
+        ])->assertOk();
+        $this->postJson($quote, $request)->assertOk()->assertJsonPath('total', 35000);
+        $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $request)->assertCreated()
+            ->assertJsonPath('requested_category_id', $category)->assertJsonPath('vehicle.id', $this->vehicle->id);
+        $this->postJson('/api/v1/customer/bookings', $request)->assertOk();
+        $this->postJson($quote, $request)->assertConflict();
+        $this->actingAs(User::factory()->create())->postJson('/api/v1/customer/bookings', [
+            ...$request, 'request_key' => Str::uuid()->toString(),
+        ])->assertConflict();
+        $this->assertDatabaseCount('allocations', 1);
+    }
+
     public function test_staff_search_checks_role_and_branch_for_matching_records(): void
     {
         $origin = $this->vehicle->branch_id;

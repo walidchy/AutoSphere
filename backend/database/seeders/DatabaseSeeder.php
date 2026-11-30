@@ -42,7 +42,9 @@ class DatabaseSeeder extends Seeder
             foreach (['sports' => 'Sports cars', 'suv' => 'SUVs', 'luxury' => 'Luxury', 'electric' => 'Electric', 'economy' => 'Economy',
                 'bicycles' => 'Bicycles', 'sedan' => 'Sedans', 'hybrid' => 'Hybrids', 'vans' => 'Vans', 'scooters' => 'Scooters',
                 'motorcycles' => 'Motorcycles', 'utility' => 'Utility', 'compact' => 'Compact'] as $slug => $name) {
-                $categories[$slug] = DB::table('categories')->insertGetId(compact('name', 'slug') + ['created_at' => $now, 'updated_at' => $now]);
+                $categories[$slug] = DB::table('categories')->insertGetId(compact('name', 'slug') + [
+                    'class_reservations' => $slug === 'compact', 'created_at' => $now, 'updated_at' => $now,
+                ]);
             }
             $accounts = [];
             foreach (['owner' => 'Demo Owner', 'rental_agent' => 'Demo Rental Agent', 'sales_agent' => 'Demo Sales Agent', 'accountant' => 'Demo Accountant',
