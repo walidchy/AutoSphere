@@ -31,7 +31,7 @@ Use the signing secret printed by the listener on the development instance. Test
 
 ## Settlement and reconciliation
 
-A signed event must match the checkout attempt, payment mode, amount, currency, and provider identifiers before it changes the rental ledger. Event IDs and payment/refund references are unique. An open card checkout reserves the rental balance against competing cash entries, cancellations, or amendments. A signed expiration releases that reservation. Accountants and owners can request partial and full refunds against settled charges within their scope. Pending refunds appear in history before funds are marked returned.
+A signed event must match the checkout attempt, payment mode, amount, currency, and provider identifiers before it changes the rental ledger. Event IDs and payment/refund references are unique. An open card checkout reserves the rental balance against competing cash entries, cancellations, or amendments. A signed expiration or a matching Stripe API response releases the checkout reservation. Customers can request expiry from payment history. Accountants and owners can request partial and full refunds against settled charges within their scope. Pending refunds appear in history before funds are marked returned.
 
 Initiate refunds in AutoSphere to attach the provider refund to the rental and its audit history. Reconcile exceptional payments or refunds in the provider dashboard with AutoSphere’s operational ledger before closing the financial period. A pending Checkout whose create response was lost can be retried with the same idempotency reference. If retrieval fails after expiration, examine the provider records and logs before releasing the balance.
 

@@ -32,7 +32,8 @@ class FleetController extends Controller
             'brand' => 'required|string|max:80', 'model' => 'required|string|max:80', 'year' => 'required|integer|min:1900|max:2100',
             'condition' => 'required|in:new,used', 'transmission' => 'nullable|string|max:40', 'fuel' => 'nullable|string|max:40',
             'seats' => 'nullable|integer|min:1|max:100', 'mileage' => 'required|integer|min:0|max:3000000',
-            'daily_rate' => 'nullable|integer|min:1|max:100000000', 'weekly_rate' => 'nullable|integer|min:1|max:100000000',
+            'daily_rate' => 'required_with:hourly_rate|nullable|integer|min:1|max:100000000',
+            'hourly_rate' => 'nullable|integer|min:1|max:100000000', 'weekly_rate' => 'nullable|integer|min:1|max:100000000',
             'monthly_rate' => 'nullable|integer|min:1|max:100000000', 'sale_price' => 'nullable|integer|min:1|max:1000000000',
             'deposit' => 'required|integer|min:0|max:100000000', 'buffer_minutes' => 'required|integer|min:0|max:1440',
             'published' => 'required|boolean', 'featured' => 'required|boolean',
@@ -49,6 +50,9 @@ class FleetController extends Controller
                 if ($vehicle->branch_id !== (int) $data['branch_id']) {
                     abort_if(DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('ends_at', '>', now())->exists(),
                         409, 'Resolve future vehicle commitments before changing branches.');
+                }
+                if (array_key_exists('daily_rate', $data) && $data['daily_rate'] === null) {
+                    $data['hourly_rate'] = null;
                 }
                 $vehicle->update($data);
             } else {

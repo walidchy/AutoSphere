@@ -5,6 +5,7 @@ return [
     'open_account' => 'Ouvrir votre compte',
     'updates' => [
         'booking_requested' => 'Votre demande de location a été reçue.',
+        'pickup_reminder' => 'La prise en charge de votre véhicule est prévue dans les prochaines 24 heures.',
         'booking_status' => 'Le statut de votre réservation de location a changé.',
         'booking_change' => 'Une décision a été rendue sur votre demande de modification des dates.',
         'payment_received' => 'Votre paiement de location a été enregistré.',

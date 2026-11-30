@@ -76,7 +76,9 @@ export function Profile() {
   const { locale, setLocale } = useLocale()
   const client = useQueryClient()
   const profile = useMutation({
-    mutationFn: (body: FormData) => api<User>('/auth/profile', { method: 'PATCH', body: { ...Object.fromEntries(body), email_updates: body.has('email_updates') } }),
+    mutationFn: (body: FormData) => api<User>('/auth/profile', { method: 'PATCH', body: {
+      ...Object.fromEntries(body), ...(meta?.email_delivery ? { email_updates: body.has('email_updates') } : {}),
+    } }),
     onSuccess: updated => { client.setQueryData(['session'], updated); setLocale(updated.locale) },
   })
   const password = useMutation({

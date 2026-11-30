@@ -19,8 +19,10 @@ export function QuoteSummary({ quote }: { quote: Quote }) {
   const label = useCommerceCopy()
   const { locale } = useLocale()
   const price = (value: number) => money(value, quote.currency, locale)
+  const hours = quote.hours && quote.hours <= 48 ? quote.hours : null
+  const duration = hours ? hours + ' ' + label(hours === 1 ? 'hour' : 'hours') : quote.days + ' ' + label(quote.days === 1 ? 'day' : 'days')
   return <dl className="quote-summary">
-    <div><dt>{label('base')} · {quote.days} {label(quote.days === 1 ? 'day' : 'days')}</dt><dd>{price(quote.base)}</dd></div>
+    <div><dt>{label('base')} · {duration}</dt><dd>{price(quote.base)}</dd></div>
     {quote.options.map(option => <div key={option.id}><dt>{option.name}</dt><dd>{price(option.amount)}</dd></div>)}
     {!!quote.discount && <div><dt>{quote.promotion?.name || label('discount')}</dt><dd>−{price(quote.discount)}</dd></div>}
     <div><dt>{label('rentalTotal')}</dt><dd><strong>{price(quote.total)}</strong></dd></div>
@@ -61,6 +63,7 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
   const destination = meta?.branches.find(item => item.id === Number(returnBranch))
   return <section className="reservation-panel">
     <div className="reservation-price"><strong>{money(vehicle.daily_rate || 0, meta?.currency, locale)}</strong><span> / {label('day')}</span></div>
+    {!!vehicle.hourly_rate && <p className="muted">{money(vehicle.hourly_rate, meta?.currency, locale)} / {label('hour')}</p>}
     <h2>{label(step === 1 ? 'rentalPlan' : step === 2 ? 'rentalReview' : 'rentalReceived')}</h2>
     {step < 3 && <p className="muted">{label('rentalStep')} {step} / 2 · {branch?.name || t.pickup}</p>}
     {step === 1 && <form className="stack" onSubmit={event => { event.preventDefault(); estimate.mutate() }}>

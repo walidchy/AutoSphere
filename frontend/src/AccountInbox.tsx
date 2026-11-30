@@ -10,7 +10,7 @@ import { dateLabel, ErrorBox, Loading, Paging, Status } from './ui'
 type Notice = {
   id: string
   type: string
-  data: { section: 'booking' | 'sale' | 'support'; id: number; reference?: string; status?: string }
+  data: { section: 'booking' | 'sale' | 'support'; id: number; reference?: string; status?: string; pickup_at?: string }
   read_at: string | null
   created_at: string
 }
@@ -21,6 +21,7 @@ const copy = {
 }
 const headings: Record<string, [string, string, string]> = {
   booking_requested: ['Reservation received', 'Réservation reçue', 'تم استلام طلب الحجز'],
+  pickup_reminder: ['Pickup reminder', 'Rappel de prise en charge', 'تذكير بموعد الاستلام'],
   booking_status: ['Reservation status updated', 'Statut de réservation mis à jour', 'تم تحديث حالة الحجز'],
   booking_change: ['Reservation change reviewed', 'Modification de réservation examinée', 'تمت مراجعة تعديل الحجز'],
   payment_received: ['Payment recorded', 'Paiement enregistré', 'تم تسجيل الدفعة'],
@@ -57,6 +58,7 @@ export function CustomerInbox() {
       <div className="result-toolbar"><span>{dateLabel(notice.created_at, meta?.timezone, locale)}</span>{notice.data.status && <Status value={notice.data.status} />}</div>
       <h2>{headings[notice.type]?.[['en', 'fr', 'ar'].indexOf(locale)] || title}</h2>
       {notice.data.reference && <p className="muted">{notice.data.reference}</p>}
+      {notice.data.pickup_at && <p>{dateLabel(notice.data.pickup_at, meta?.timezone, locale)}</p>}
       <Link className="text-button" to={target(notice)} onClick={() => { if (!notice.read_at) read.mutate(notice.id) }}>{open}</Link>
     </article>)}</div>
     {data.data && <Paging current={page} last={data.data.last_page} go={setPage} />}

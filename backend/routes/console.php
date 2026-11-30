@@ -4,6 +4,7 @@ use App\Models\Booking;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\Availability;
+use App\Services\CustomerUpdates;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -39,11 +40,41 @@ Artisan::command('fleet:mark-overdue', function () {
                 if (Booking::whereKey($booking->id)->where('status', 'active_rental')->update(['status' => 'overdue'])) {
                     DB::table('audit_events')->insert(['action' => 'booking.overdue', 'subject' => 'booking',
                         'subject_id' => $booking->id, 'branch_id' => $booking->branch_id, 'created_at' => now()]);
+                    CustomerUpdates::record($booking->user_id, 'booking_status', [
+                        'section' => 'booking', 'id' => $booking->id, 'reference' => $booking->reference, 'status' => 'overdue',
+                    ]);
                 }
             }, 3);
         }
     });
 })->purpose('Mark active rentals past their scheduled return');
 
+Artisan::command('fleet:notify-pickups', function () {
+    $ready = ['confirmed', 'ready_for_pickup'];
+    Booking::whereIn('status', $ready)->whereBetween('starts_at', [now(), now()->addDay()])->chunkById(100, function ($bookings) use ($ready) {
+        foreach ($bookings as $entry) {
+            DB::transaction(function () use ($entry, $ready) {
+                $booking = Booking::whereKey($entry->id)->whereIn('status', $ready)
+                    ->whereBetween('starts_at', [now(), now()->addDay()])->lockForUpdate()->first();
+                if (!$booking) {
+                    return;
+                }
+                $pickup = $booking->starts_at->toISOString();
+                $sent = DB::table('audit_events')->where('action', 'notification.pickup_reminder')->where('subject', 'booking')
+                    ->where('subject_id', (string) $booking->id)->whereRaw("details->>'pickup_at' = ?", [$pickup])->exists();
+                if (!$sent) {
+                    CustomerUpdates::record($booking->user_id, 'pickup_reminder', [
+                        'section' => 'booking', 'id' => $booking->id, 'reference' => $booking->reference, 'pickup_at' => $pickup,
+                    ]);
+                    DB::table('audit_events')->insert(['action' => 'notification.pickup_reminder', 'subject' => 'booking',
+                        'subject_id' => $booking->id, 'branch_id' => $booking->branch_id,
+                        'details' => json_encode(['pickup_at' => $pickup], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+                }
+            }, 3);
+        }
+    });
+})->purpose('Remind customers of pickups in the next 24 hours');
+
 Schedule::command('fleet:expire-holds')->everyMinute()->withoutOverlapping();
 Schedule::command('fleet:mark-overdue')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('fleet:notify-pickups')->everyTenMinutes()->withoutOverlapping();

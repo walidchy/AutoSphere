@@ -93,6 +93,26 @@ final class CardPayments
         return $this->settleRefund($checkout, $refund->id, $result);
     }
 
+    public function cancel(User $actor, Booking $booking): array
+    {
+        abort_unless($actor->id === $booking->user_id, 404);
+        $mode = $this->mode();
+        abort_unless($mode, 503, 'Online card payments are disabled.');
+        $checkout = DB::table('card_checkouts')->where('booking_id', $booking->id)->whereIn('status', self::OPEN)->first();
+        if (!$checkout) {
+            return ['status' => 'closed'];
+        }
+        abort_unless($checkout->session_id && $checkout->mode === $mode, 409, 'Resume checkout to reconnect the pending provider session first.');
+        $session = $this->gateway->closeCheckout($checkout);
+        abort_unless($this->matchSession($checkout, $session), 409, 'Unexpected payment details.');
+        $state = $session['status'] ?? '';
+        abort_unless(in_array($state, ['expired', 'complete'], true), 409, 'The provider has not closed this checkout.');
+        return DB::transaction(function () use ($checkout, $session, $state, $mode) {
+            $this->settleCheckout($session, $state === 'expired' ? 'checkout.session.expired' : 'checkout.session.completed', $mode);
+            return ['status' => DB::table('card_checkouts')->where('id', $checkout->id)->value('status')];
+        }, 3);
+    }
+
     public function webhook(array $event): void
     {
         $type = $event['type'] ?? '';

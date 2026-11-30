@@ -5,6 +5,7 @@ return [
     'open_account' => 'فتح حسابك',
     'updates' => [
         'booking_requested' => 'تم استلام طلب الاستئجار.',
+        'pickup_reminder' => 'موعد استلام مركبتك خلال الأربع والعشرين ساعة القادمة.',
         'booking_status' => 'تغيرت حالة حجز الاستئجار.',
         'booking_change' => 'تم اتخاذ قرار بشأن طلب تغيير التواريخ.',
         'payment_received' => 'تم تسجيل دفعة الاستئجار.',

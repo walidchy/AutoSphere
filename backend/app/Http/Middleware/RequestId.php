@@ -19,7 +19,7 @@ class RequestId
         $response->headers->set('X-Request-Id', $id);
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'same-origin');
-        if ($request->is('api/v1/customer/*', 'api/v1/staff/*', 'api/v1/auth/*')) {
+        if ($request->is('api/v1/customer/*', 'api/v1/staff/*', 'api/v1/auth/*', 'api/v1/account/*')) {
             $response->headers->set('Cache-Control', 'private, no-store');
         }
         return $response;

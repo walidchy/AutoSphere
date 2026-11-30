@@ -10,10 +10,12 @@ import { useShortlist } from './shortlist'
 import { useMeta, useSession } from './api'
 import { Loading } from './ui'
 import { CustomerInbox } from './AccountInbox'
+import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { Profile, SupportList, SupportView } from './Support'
 import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
 
 const StaffFinance = lazy(() => import('./StaffFinance'))
+const StaffAudit = lazy(() => import('./StaffAudit'))
 const Auth = lazy(() => import('./Auth').then(module => ({ default: module.Auth })))
 const PasswordRecovery = lazy(() => import('./PasswordRecovery'))
 const Offers = lazy(() => import('./Marketing').then(module => ({ default: module.Offers })))
@@ -84,7 +86,7 @@ function NotFound() {
 
 export function App() {
   return <><a className="skip-link" href="#main-content">Skip to content</a><Header /><ScrollOnRoute />
-    <div id="main-content" tabIndex={-1}><Suspense fallback={<main className="wrap page-standard"><Loading /></main>}><Routes>
+    <div id="main-content" tabIndex={-1}><RouteErrorBoundary><Suspense fallback={<main className="wrap page-standard"><Loading /></main>}><Routes>
       <Route index element={<main><Home /></main>} />
       <Route path="rent" element={<Catalog key="rent" mode="rent" />} /><Route path="buy" element={<Catalog key="buy" mode="buy" />} />
       <Route path="offers" element={<Offers />} />
@@ -116,8 +118,9 @@ export function App() {
         <Route path="content" element={<RoleGate access={roles.site}><StaffContent /></RoleGate>} />
         <Route path="reviews" element={<RoleGate access={[...roles.site, 'branch_manager']}><StaffReviews /></RoleGate>} />
         <Route path="settings" element={<RoleGate access={roles.owner}><StaffSettings /></RoleGate>} />
+        <Route path="audit" element={<RoleGate access={roles.owner}><StaffAudit /></RoleGate>} />
       </Route>
       <Route path="*" element={<NotFound />} />
-    </Routes></Suspense></div><Footer />
+    </Routes></Suspense></RouteErrorBoundary></div><Footer />
   </>
 }

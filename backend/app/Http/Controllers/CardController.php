@@ -42,6 +42,11 @@ class CardController extends Controller
         return $card->start($request->user(), $booking);
     }
 
+    public function cancel(Request $request, Booking $booking, CardPayments $card): array
+    {
+        return $card->cancel($request->user(), $booking);
+    }
+
     public function refund(Request $request, Booking $booking, string $checkout, CardPayments $card): array
     {
         return $card->refund($request->user(), $booking, $checkout, $request->validate([

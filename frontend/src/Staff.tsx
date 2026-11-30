@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, Star, Users } from 'lucide-react'
+import { Activity, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Users } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { roles, SignOut } from './Account'
 import { api, useMeta, useSession } from './api'
@@ -18,6 +18,7 @@ const navigation = [
   ['Pages and guides', '/staff/content', FileText, roles.site], ['Review moderation', '/staff/reviews', Star, [...roles.site, 'branch_manager']],
   ['Expenses', '/staff/expenses', Receipt, roles.expenses], ['Promotions', '/staff/promotions', BadgePercent, roles.owner],
   ['Business settings', '/staff/settings', Settings2, roles.owner],
+  ['Audit log', '/staff/audit', ShieldCheck, roles.owner],
 ] as const
 
 export function StaffShell() {

@@ -59,19 +59,26 @@ export function PaymentHistory({ booking, staff, user }: { booking: Booking; sta
     onSuccess: result => { window.location.assign(result.url) },
     onError: () => { void client.invalidateQueries({ queryKey: key }) },
   })
+  const cancel = useMutation({
+    mutationFn: () => api(path + '/checkout/cancel', { method: 'POST' }),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: key }); void client.invalidateQueries({ queryKey: ['customer', 'booking'] }) },
+  })
   const value = history.data
   const cardOpen = value?.checkouts.find(item => ['starting', 'open'].includes(item.status))
   const refundAllowed = staff && (user.role === 'owner' || (user.role === 'accountant' && user.branch_id === booking.branch_id))
   return <section className="surface">
     <h2>Payment history</h2>
     {history.isPending && <Loading label="Loading payments…" />}
-    <ErrorBox error={history.error || payment.error} />
+    <ErrorBox error={history.error || payment.error || cancel.error} />
     {value && <div className="stack">
       {value.mode === 'sandbox' && <p className="notice">Stripe sandbox · use test card details only.</p>}
       {params.get('card') === 'processing' && !staff && cardOpen && <p role="status" className="notice">Waiting for payment confirmation.</p>}
       <p>Rental balance <strong>{money(value.balance, value.currency)}</strong></p>
-      {!staff && value.mode && value.payable && value.balance > 0 && <button className="button primary" disabled={payment.isPending} onClick={() => payment.mutate()}>
+      {!staff && value.mode && value.payable && value.balance > 0 && <button className="button primary" disabled={payment.isPending || cancel.isPending} onClick={() => payment.mutate()}>
         <CreditCard size={18} />{cardOpen ? 'Continue card checkout' : 'Pay by card'}
+      </button>}
+      {!staff && value.mode && cardOpen?.status === 'open' && <button className="button outline" disabled={cancel.isPending || payment.isPending} onClick={() => cancel.mutate()}>
+        Cancel card checkout
       </button>}
       {value.transactions.length === 0 && <p className="muted">No payments or refunds recorded yet.</p>}
       <div className="account-entries">{value.transactions.map(item => <article key={item.id}>

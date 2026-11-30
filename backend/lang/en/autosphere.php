@@ -5,6 +5,7 @@ return [
     'open_account' => 'Open your account',
     'updates' => [
         'booking_requested' => 'Your rental request has been received.',
+        'pickup_reminder' => 'Your rental pickup is scheduled within the next 24 hours.',
         'booking_status' => 'Your rental reservation status changed.',
         'booking_change' => 'There is a decision on your date change request.',
         'payment_received' => 'Your rental payment has been recorded.',
