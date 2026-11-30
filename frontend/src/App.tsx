@@ -1,122 +1,119 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { CarFront, GitCompareArrows, Globe, Heart, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { AccountHome, AccountShell, BookingsList, BookingView, CustomerSales, roles } from './Account'
+import { Catalog, Compare, Home, Saved } from './Marketplace'
+import { StaffCalendar, StaffCustomers, StaffDashboard, StaffSales, StaffShell, RoleGate } from './Staff'
+import { VehicleDetail } from './VehicleDetail'
+import { useLocale } from './locale'
+import { useShortlist } from './shortlist'
+import { useMeta, useSession } from './api'
+import { Loading } from './ui'
+import { Profile, SupportList, SupportView } from './Support'
+import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
 
-function App() {
-  const [count, setCount] = useState(0)
+const StaffFinance = lazy(() => import('./StaffFinance'))
+const Auth = lazy(() => import('./Auth').then(module => ({ default: module.Auth })))
+const Offers = lazy(() => import('./Marketing').then(module => ({ default: module.Offers })))
+const StaffPromotions = lazy(() => import('./Marketing').then(module => ({ default: module.StaffPromotions })))
+const StaffExpenses = lazy(() => import('./Marketing').then(module => ({ default: module.StaffExpenses })))
+const StaffFleet = lazy(() => import('./StaffForms').then(module => ({ default: module.StaffFleet })))
+const StaffSettings = lazy(() => import('./StaffForms').then(module => ({ default: module.StaffSettings })))
+const StaffSite = lazy(() => import('./StaffForms').then(module => ({ default: module.StaffSite })))
+const NewStaffBooking = lazy(() => import('./StaffForms').then(module => ({ default: module.NewStaffBooking })))
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function Brand() {
+  return <Link to="/" className="brand" aria-label="AutoSphere home"><img src="/autosphere.svg" alt="" width={34} height={34} /><strong>Auto<span>Sphere</span></strong></Link>
 }
 
-export default App
+function Header() {
+  const { locale, setLocale, t } = useLocale()
+  const { data: user } = useSession()
+  const { saved, compared } = useShortlist()
+  const location = useLocation()
+  const [menu, setMenu] = useState(false)
+  const [dark, setDark] = useState(() => localStorage.getItem('autosphere.theme') === 'dark')
+  const account = user ? user.role === 'customer' ? '/account' : '/staff' : '/sign-in'
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    localStorage.setItem('autosphere.theme', dark ? 'dark' : 'light')
+  }, [dark])
+  const links = <><NavLink to="/" end>{t.home}</NavLink><NavLink to="/rent">{t.rent}</NavLink><NavLink to="/buy">{t.buy}</NavLink><NavLink to="/offers">{t.offers}</NavLink><Link to="/#locations">{t.locations}</Link><Link to="/pages/about">{t.about}</Link><Link to="/pages/contact">{t.contact}</Link></>
+  return <header className="site-header">
+    <div className="wrap top-line"><Brand />
+      <nav className="desktop-nav" aria-label="Main navigation">{links}</nav>
+      <div className="nav-actions">
+        <label className="locale-picker"><Globe size={17} /><span className="sr-only">Language</span><select value={locale} aria-label="Language" onChange={event => setLocale(event.target.value as 'en' | 'fr' | 'ar')}>
+          <option value="en">EN</option><option value="fr">FR</option><option value="ar">AR</option></select></label>
+        <button className="icon-button theme-button" onClick={() => setDark(!dark)} aria-label={dark ? 'Use light theme' : 'Use dark theme'}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+        <Link className="icon-button compare-link" to="/compare" aria-label={t.compare + (compared.length ? ' (' + compared.length + ')' : '')}><GitCompareArrows size={19} />{!!compared.length && <span className="nav-count">{compared.length}</span>}</Link>
+        <Link className="icon-button favorites-link" to="/favorites" aria-label={t.saved + (saved.length ? ' (' + saved.length + ')' : '')}><Heart size={19} />{!!saved.length && <span className="nav-count">{saved.length}</span>}</Link>
+        <Link className="button header-account" to={account} aria-label={t.account}><UserRound size={17} /><span>{t.account}</span></Link>
+        <button className="icon-button menu-button" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
+      </div>
+    </div>
+    {menu && <nav className="mobile-nav wrap" aria-label="Mobile navigation" key={location.pathname} onClick={() => setMenu(false)}>{links}<Link to="/compare">{t.compare}</Link><Link to="/favorites">{t.saved}</Link></nav>}
+  </header>
+}
+
+function Footer() {
+  const { t } = useLocale()
+  const { data: meta } = useMeta()
+  return <footer className="site-footer"><div className="wrap">
+    <div className="footer-top"><div><Brand /><p>Vehicle rental and sales across Morocco.</p></div>
+      <nav aria-label="Footer"><Link to="/rent">{t.rent}</Link><Link to="/buy">{t.buy}</Link><Link to="/guides">{t.guides}</Link><Link to="/#locations">{t.locations}</Link><Link to="/#support">{t.support}</Link></nav>
+      <div className="footer-branches">{meta?.branches.map(branch => <Link to={'/rent?branch=' + branch.id} key={branch.id}>{branch.city}</Link>)}</div>
+    </div><div className="footer-bottom"><span>© {new Date().getFullYear()} AutoSphere</span>{meta?.demo && <span>{t.demo} · Business and customer records are fictional.</span>}</div>
+  </div></footer>
+}
+
+function ScrollOnRoute() {
+  const { pathname, hash } = useLocation()
+  useEffect(() => {
+    if (!hash) { window.scrollTo(0, 0); return }
+    requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView())
+  }, [pathname, hash])
+  return null
+}
+
+function NotFound() {
+  return <main className="wrap page-standard"><div className="empty not-found"><CarFront size={42} /><h1>Page unavailable</h1><p>The page may have moved or the link may be out of date.</p><Link className="button primary" to="/">Back to AutoSphere</Link></div></main>
+}
+
+export function App() {
+  return <><a className="skip-link" href="#main-content">Skip to content</a><Header /><ScrollOnRoute />
+    <div id="main-content" tabIndex={-1}><Suspense fallback={<main className="wrap page-standard"><Loading /></main>}><Routes>
+      <Route index element={<main><Home /></main>} />
+      <Route path="rent" element={<Catalog key="rent" mode="rent" />} /><Route path="buy" element={<Catalog key="buy" mode="buy" />} />
+      <Route path="offers" element={<Offers />} />
+      <Route path="guides" element={<Guides />} /><Route path="guides/:slug" element={<EditorialPage kind="guide" />} />
+      <Route path="pages/:slug" element={<EditorialPage kind="page" />} />
+      <Route path="vehicle/:slug" element={<VehicleDetail />} /><Route path="favorites" element={<Saved />} /><Route path="compare" element={<Compare />} />
+      <Route path="sign-in" element={<Auth key="sign-in" />} /><Route path="register" element={<Auth create key="register" />} />
+      <Route path="account" element={<AccountShell />}><Route index element={<AccountHome />} />
+        <Route path="bookings" element={<BookingsList />} /><Route path="bookings/:id" element={<BookingView />} />
+        <Route path="sales" element={<CustomerSales />} /><Route path="support" element={<SupportList />} />
+        <Route path="support/:id" element={<SupportView />} /><Route path="profile" element={<Profile />} />
+      </Route>
+      <Route path="staff" element={<StaffShell />}><Route index element={<StaffDashboard />} />
+        <Route path="fleet" element={<RoleGate access={roles.fleet}><StaffFleet /></RoleGate>} />
+        <Route path="bookings" element={<RoleGate access={roles.booking}><BookingsList staff /></RoleGate>} />
+        <Route path="bookings/new" element={<RoleGate access={roles.rental}><NewStaffBooking /></RoleGate>} />
+        <Route path="bookings/:id" element={<RoleGate access={roles.booking}><BookingView staff /></RoleGate>} />
+        <Route path="calendar" element={<RoleGate access={roles.calendar}><StaffCalendar /></RoleGate>} />
+        <Route path="sales" element={<RoleGate access={roles.sales}><StaffSales /></RoleGate>} />
+        <Route path="customers" element={<RoleGate access={roles.customers}><StaffCustomers /></RoleGate>} />
+        <Route path="support" element={<RoleGate access={roles.support}><SupportList staff /></RoleGate>} />
+        <Route path="support/:id" element={<RoleGate access={roles.support}><SupportView staff /></RoleGate>} />
+        <Route path="finance" element={<RoleGate access={roles.finance}><StaffFinance /></RoleGate>} />
+        <Route path="expenses" element={<RoleGate access={roles.expenses}><StaffExpenses /></RoleGate>} />
+        <Route path="promotions" element={<RoleGate access={roles.owner}><StaffPromotions /></RoleGate>} />
+        <Route path="site" element={<RoleGate access={roles.site}><StaffSite /></RoleGate>} />
+        <Route path="content" element={<RoleGate access={roles.site}><StaffContent /></RoleGate>} />
+        <Route path="reviews" element={<RoleGate access={[...roles.site, 'branch_manager']}><StaffReviews /></RoleGate>} />
+        <Route path="settings" element={<RoleGate access={roles.owner}><StaffSettings /></RoleGate>} />
+      </Route>
+      <Route path="*" element={<NotFound />} />
+    </Routes></Suspense></div><Footer />
+  </>
+}

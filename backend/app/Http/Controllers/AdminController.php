@@ -1,0 +1,215 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Booking;
+use App\Models\User;
+use App\Models\Vehicle;
+use App\Services\Access;
+use App\Services\Audit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
+
+class AdminController extends Controller
+{
+    public function dashboard(Request $request)
+    {
+        $actor = $request->user();
+        Access::staff($actor);
+        $branch = $request->validate(['branch' => 'sometimes|integer|exists:branches,id'])['branch'] ?? null;
+        if ($branch) {
+            Access::branch($actor, (int) $branch);
+        }
+        $vehicles = Access::scope(Vehicle::query(), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch));
+        $bookings = Access::scope(Booking::query(), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch));
+        $today = now();
+        $upcoming = $today->copy()->addDays(7);
+        $metrics = [
+            'fleet' => (clone $vehicles)->whereNotIn('status', ['sold', 'archived'])->count(),
+            'available' => (clone $vehicles)->where('status', 'available')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('allocations')
+                ->whereColumn('allocations.vehicle_id', 'vehicles.id')->where('starts_at', '<=', $today)->where('ends_at', '>', $today)
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $today)))->count(),
+            'rented' => (clone $vehicles)->where('status', 'rented')->count(),
+            'maintenance' => (clone $vehicles)->where('status', 'maintenance')->count(),
+            'pending' => (clone $bookings)->where('status', 'pending_confirmation')->whereExists(fn ($q) => $q->selectRaw('1')->from('allocations')
+                ->whereColumn('allocations.booking_id', 'bookings.id')->where('expires_at', '>', $today))->count(),
+            'pickups' => (clone $bookings)->whereIn('status', ['confirmed', 'ready_for_pickup'])->whereBetween('starts_at', [$today, $upcoming])->count(),
+            'returns' => (clone $bookings)->whereIn('status', ['active_rental', 'confirmed', 'ready_for_pickup'])->whereBetween('ends_at', [$today, $upcoming])->count(),
+            'overdue' => (clone $bookings)->whereIn('status', ['active_rental', 'overdue'])->where('ends_at', '<', $today)->count(),
+            'for_sale' => (clone $vehicles)->listed()->where('sale_price', '>', 0)->where('status', '!=', 'sale_reserved')->count(),
+            'sold' => (clone $vehicles)->where('status', 'sold')->count(),
+        ];
+        $activity = Access::scope(DB::table('audit_events'), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->when(!in_array($actor->role, ['owner', 'accountant'], true), fn ($q) => $q->where('subject', '!=', 'payment'))
+            ->latest()->orderByDesc('id')->limit(10)->get(['action', 'subject', 'subject_id', 'created_at']);
+        return ['metrics' => $metrics, 'activity' => $activity];
+    }
+
+    public function finance(Request $request)
+    {
+        $actor = $request->user();
+        Access::roles($actor, ['accountant']);
+        $data = $request->validate(['from' => 'sometimes|date_format:Y-m-d', 'to' => 'sometimes|date_format:Y-m-d|after_or_equal:from',
+            'branch' => 'sometimes|integer|exists:branches,id']);
+        $branch = $data['branch'] ?? null;
+        if ($branch) {
+            Access::branch($actor, (int) $branch);
+        }
+        $base = Access::scope(DB::table('payments')->join('bookings', 'bookings.id', '=', 'payments.booking_id'), $actor, 'bookings.branch_id')
+            ->whereRaw("bookings.price_snapshot->>'currency' = ?", [config('autosphere.currency')])
+            ->when($branch, fn ($q) => $q->where('bookings.branch_id', $branch));
+        $all = (clone $base)->selectRaw('type, sum(amount) as value')->groupBy('type')->pluck('value', 'type');
+        $payments = $base->when($data['from'] ?? null, fn ($q, $from) => $q->whereDate('payments.created_at', '>=', $from))
+            ->when($data['to'] ?? null, fn ($q, $to) => $q->whereDate('payments.created_at', '<=', $to));
+        $monthly = (clone $payments)->whereIn('type', ['rental_payment', 'rental_refund'])
+            ->selectRaw("to_char(payments.created_at, 'YYYY-MM') as month, sum(case when type = 'rental_payment' then amount else -amount end) as revenue")
+            ->groupBy('month')->orderBy('month')->get();
+        $types = (clone $payments)->selectRaw('type, sum(amount) as value')->groupBy('type')->pluck('value', 'type');
+        $expenses = Access::scope(DB::table('expenses'), $actor)->where('status', 'approved')
+            ->where('currency', config('autosphere.currency'))->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->when($data['from'] ?? null, fn ($q, $from) => $q->where('spent_on', '>=', $from))
+            ->when($data['to'] ?? null, fn ($q, $to) => $q->where('spent_on', '<=', $to));
+        $rentalNet = (int) ($types['rental_payment'] ?? 0) - (int) ($types['rental_refund'] ?? 0);
+        $approvedExpenses = (int) $expenses->sum('amount');
+        if ($request->query('format') === 'csv') {
+            return response()->streamDownload(function () use ($payments) {
+                $csv = fopen('php://output', 'wb');
+                fputcsv($csv, ['Reference', 'Type', 'Method', 'Minor units', 'Currency', 'Recorded at'], escape: '');
+                $entries = $payments->orderBy('payments.id')->select('bookings.reference', 'payments.type', 'payments.method', 'payments.amount', 'payments.created_at')->cursor();
+                foreach ($entries as $entry) {
+                    fputcsv($csv, [$entry->reference, $entry->type, $entry->method, $entry->amount, config('autosphere.currency'), $entry->created_at], escape: '');
+                }
+                fclose($csv);
+            }, 'autosphere-rental-transactions.csv', ['Content-Type' => 'text/csv']);
+        }
+        return ['monthly' => $monthly, 'rental_net' => $rentalNet, 'approved_expenses' => $approvedExpenses,
+            'operating_margin' => $rentalNet - $approvedExpenses,
+            'rental_refunds' => (int) ($types['rental_refund'] ?? 0),
+            'held_deposits' => (int) ($all['deposit_collection'] ?? 0) - (int) ($all['deposit_release'] ?? 0),
+            'transactions' => $payments->latest('payments.created_at')->orderByDesc('payments.id')->select('payments.id',
+                'payments.type', 'payments.method', 'payments.amount', 'payments.created_at', 'bookings.reference')->paginate(25)];
+    }
+
+    public function customers(Request $request)
+    {
+        $actor = $request->user();
+        Access::roles($actor, ['branch_manager', 'rental_agent', 'support']);
+        $q = $request->validate(['q' => 'sometimes|string|max:100'])['q'] ?? '';
+        $query = User::where('role', 'customer')->where(fn ($user) => $user
+            ->whereRaw('lower(name) like ?', ['%'.addcslashes(strtolower($q), '\\%_').'%'])
+            ->orWhere('email', strtolower($q)));
+        if ($actor->role !== 'owner') {
+            $query->where(fn ($users) => $users->whereIn('id', fn ($s) => $s->select('user_id')->from('bookings')->where('branch_id', $actor->branch_id ?? -1))
+                ->orWhere('email', strtolower($q)));
+        }
+        return $query->orderBy('name')->paginate(20, ['id', 'name', 'email', 'created_at']);
+    }
+
+    public function configuration(Request $request)
+    {
+        Access::roles($request->user(), []);
+        return [
+            'branches' => DB::table('branches')->orderBy('id')->get(),
+            'categories' => DB::table('categories')->orderBy('name')->get(),
+            'options' => DB::table('rental_options')->orderBy('name')->get(),
+            'employees' => User::whereIn('role', Access::ROLES)->orderBy('name')->get(['id','name','email','role','branch_id']),
+            'roles' => Access::ROLES,
+        ];
+    }
+
+    public function branch(Request $request, ?int $id = null)
+    {
+        Access::roles($request->user(), []);
+        $data = $request->validate([
+            'name' => 'required|string|max:100', 'city' => 'required|string|max:100', 'address' => 'required|string|max:200',
+            'latitude' => 'nullable|numeric|between:-90,90', 'longitude' => 'nullable|numeric|between:-180,180',
+            'active' => 'required|boolean',
+        ]);
+        return $this->upsert($request, 'branches', $data, $id);
+    }
+
+    public function category(Request $request, ?int $id = null)
+    {
+        Access::roles($request->user(), []);
+        $data = $request->validate(['name' => 'required|string|max:80']);
+        $data['slug'] = Str::slug($data['name']);
+        abort_if($data['slug'] === '', 422, 'Enter a category name that can be used in a URL.');
+        abort_if(DB::table('categories')->where('slug', $data['slug'])->when($id, fn ($q) => $q->where('id', '!=', $id))->exists(), 422, 'The category already exists.');
+        return $this->upsert($request, 'categories', $data, $id);
+    }
+
+    public function option(Request $request, ?int $id = null)
+    {
+        Access::roles($request->user(), []);
+        return $this->upsert($request, 'rental_options', $request->validate([
+            'name' => 'required|string|max:100', 'category_id' => 'nullable|integer|exists:categories,id',
+            'price' => 'required|integer|min:0|max:100000000', 'per_day' => 'required|boolean', 'active' => 'required|boolean',
+        ]), $id);
+    }
+
+    public function employee(Request $request)
+    {
+        Access::roles($request->user(), []);
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower($request->input('email'))]);
+        }
+        $data = $request->validate([
+            'name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users',
+            'password' => ['required', 'string', 'max:128', Password::min(12)],
+            'role' => ['required', \Illuminate\Validation\Rule::in(array_diff(Access::ROLES, ['owner']))],
+            'branch_id' => 'required_unless:role,content_manager|nullable|integer|exists:branches,id',
+        ]);
+        return DB::transaction(function () use ($request, $data) {
+            $user = new User();
+            $user->forceFill($data)->save();
+            Audit::record($request->user(), 'employee.created', 'employee', $user->id, $user->branch_id);
+            return response()->json($user, 201);
+        });
+    }
+
+    public function site(Request $request)
+    {
+        Access::roles($request->user(), ['content_manager']);
+        $content = DB::table('site_content')->where('key', 'homepage')->first();
+        return [
+            'published' => $content ? json_decode($content->published, true) : [],
+            'draft' => $content?->draft ? json_decode($content->draft, true) : null,
+        ];
+    }
+
+    public function updateSite(Request $request)
+    {
+        Access::roles($request->user(), ['content_manager']);
+        $data = $request->validate([
+            'action' => 'required|in:draft,publish',
+            'content' => 'required|array:title,subtitle,collection_heading,story_heading,story_body',
+            'content.title' => 'required|string|max:80', 'content.subtitle' => 'required|string|max:240',
+            'content.collection_heading' => 'required|string|max:100', 'content.story_heading' => 'required|string|max:100',
+            'content.story_body' => 'required|string|max:700',
+        ]);
+        return DB::transaction(function () use ($request, $data) {
+            DB::table('site_content')->insertOrIgnore(['key' => 'homepage', 'published' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+            $text = json_encode($data['content'], JSON_THROW_ON_ERROR);
+            $fields = $data['action'] === 'publish' ? ['published' => $text, 'draft' => null] : ['draft' => $text];
+            DB::table('site_content')->where('key', 'homepage')->update([...$fields, 'updated_at' => now()]);
+            Audit::record($request->user(), 'cms.'.$data['action'], 'site_content', 'homepage');
+            return $this->site($request);
+        });
+    }
+
+    private function upsert(Request $request, string $table, array $data, ?int $id)
+    {
+        return DB::transaction(function () use ($request, $table, $data, $id) {
+            $data['updated_at'] = now();
+            if ($id) {
+                abort_unless(DB::table($table)->where('id', $id)->update($data), 404);
+            } else {
+                $id = DB::table($table)->insertGetId([...$data, 'created_at' => now()]);
+            }
+            Audit::record($request->user(), $table.'.saved', $table, $id);
+            return DB::table($table)->find($id);
+        });
+    }
+}

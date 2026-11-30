@@ -10,13 +10,15 @@ final class Availability
 {
     public const OUT = ['checked_out', 'active_rental', 'extension_requested', 'overdue'];
 
-    public function conflicts(Vehicle $vehicle, RentalDates $dates): bool
+    public function conflicts(Vehicle $vehicle, RentalDates $dates, ?int $exceptBooking = null): bool
     {
         return DB::table('allocations')->where('vehicle_id', $vehicle->id)
             ->where('starts_at', '<', $dates->end->addMinutes($vehicle->buffer_minutes))
             ->where('ends_at', '>', $dates->start)
+            ->when($exceptBooking, fn ($query) => $query->where(fn ($row) => $row->whereNull('booking_id')->orWhere('booking_id', '!=', $exceptBooking)))
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->exists()
             || Booking::where('vehicle_id', $vehicle->id)->whereIn('status', self::OUT)
+                ->when($exceptBooking, fn ($query) => $query->whereKeyNot($exceptBooking))
                 ->where('ends_at', '<=', now())->exists();
     }
 

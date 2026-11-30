@@ -19,9 +19,12 @@ class BookingRequest extends FormRequest
             'phone' => ['required', 'string', 'min:7', 'max:32', 'regex:/^[+0-9 ().-]+$/'],
             'payment_method' => ['required', 'in:at_agency,bank_transfer'],
             'request_key' => ['required', 'uuid'],
+            'terms_accepted' => ['accepted'],
+            'coupon' => ['nullable', 'alpha_dash:ascii', 'max:32'],
             'expected_total' => ['required', 'integer', 'min:0'],
             'expected_deposit' => ['required', 'integer', 'min:0'],
             'customer_id' => ['sometimes', 'integer', 'min:1'],
+            'customer_email' => ['nullable', 'email', 'max:254'],
         ];
     }
 }

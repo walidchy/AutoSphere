@@ -1,0 +1,41 @@
+# REST API
+
+Application routes are under `/api/v1`. Run `php artisan route:list --path=api/v1` for the current method and path inventory. Readiness is available at `GET /api/v1/ready`.
+
+## Sessions
+
+An SPA hosted on the configured first-party origin requests `GET /sanctum/csrf-cookie`. Send the decoded `XSRF-TOKEN` cookie in `X-XSRF-TOKEN` for writes and include the session cookie. Send `Accept: application/json` and the first-party Origin or Referer header.
+
+- `POST /auth/register` accepts name, email, and password. Registration creates a customer account.
+- `POST /auth/login` accepts email and password.
+- `GET /auth/me` returns the current account.
+- `POST /auth/logout` invalidates the session.
+
+## Catalog and rental
+
+- `GET /catalog/meta` returns branches, categories, brands, currency, business timezone, rental terms, and homepage copy.
+- `GET /catalog` accepts URL filters including `mode`, `q`, `branch`, `category`, `brand`, `fuel`, `transmission`, `condition`, `sort`, and `page`.
+- `GET /catalog/vehicles/{slug}` returns public vehicle details, applicable options, and upcoming blocked intervals.
+- `GET /offers` returns active public promotions.
+- `POST /catalog/quote` validates the vehicle, pickup and return branches, date range, options, and promotion. Price, options, and refundable deposit return as integer minor units.
+- `POST /customer/bookings` requires the quote inputs, a contact phone, `payment_method`, `terms_accepted`, `expected_total`, `expected_deposit`, and a UUID `request_key`. Repeat the same UUID and input after a network failure to retrieve the prior booking.
+- Dates use `YYYY-MM-DDTHH:mm` in the business timezone. Each physical vehicle has a half-open occupancy interval `[start, end)` with the preparation buffer appended.
+- A successful request starts as `pending_confirmation`. It creates a short hold. Authorized staff confirm the hold before it expires.
+- The customer can request a revised quote and date change at `/customer/bookings/{id}/changes`. Staff review the request under the corresponding booking at `/staff/bookings/{id}/changes/{change}/review`.
+- The customer can list, view, cancel eligible bookings, and access their invoice at `/customer/bookings/{id}/invoice`. Staff use corresponding scoped `/staff/bookings` routes.
+- Staff transition and transaction actions use `POST /staff/bookings/{id}/transition` and `POST /staff/bookings/{id}/payments`. Transaction writes require a UUID idempotency key.
+
+## Sales and operations
+
+- `/customer/sales` lets customers create and track inquiries for eligible listings.
+- `POST /staff/sales/{id}/transition` validates lead stages, appointment dates, and purchase conflicts.
+- Customer and staff quotation endpoints are under `/customer/sales/{id}/quotations` and `/staff/sales/{id}/quotations`. Issued revisions are stored as snapshots.
+- Booking and fleet record documents use authenticated multipart uploads and authorized downloads. Customer booking document lists include only documents explicitly shared with the customer.
+- The support desk supports customer and branch-scoped ticket conversations and closure.
+- Staff can manage inventory, date blocks, branches, categories, rental extras, and employees through the scoped staff routes.
+- `/staff/site` reads or updates structured homepage copy as a draft or publication.
+- `/staff/finance` reads scoped recorded transactions and totals. Add `format=csv` for a transaction export.
+- `/staff/expenses` creates and reviews operating costs. Approved expenses enter finance summaries.
+- `/staff/promotions` configures price discounts and redemption limits.
+
+JSON errors include an HTTP status and message. Validation errors also include field-level errors. The API sends `X-Request-Id` for correlation. Private resource failures return the appropriate 401, 403, or 404. A 409 can indicate an unavailable date range, changed quote, or idempotency mismatch.

@@ -1,0 +1,172 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Dialog } from 'radix-ui'
+import { CalendarDays, CarFront, Check, Fuel, Gauge, MapPin, Maximize, Users, X } from 'lucide-react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { api, useMeta, useSession } from './api'
+import { PublishedReviews } from './Content'
+import { readVehicles } from './shortlist'
+import type { Booking, Lead, Meta, Quote, RentalOption, Vehicle } from './types'
+import { dateLabel, ErrorBox, Field, Loading, money, Select, Status } from './ui'
+
+export type RentalInput = { vehicle_id: number; branch_id: number; return_branch_id: number; starts_at: string; ends_at: string; options: number[]; coupon?: string }
+
+type Details = { vehicle: Vehicle; options: RentalOption[]; busy: { starts_at: string; ends_at: string }[] }
+
+export function QuoteSummary({ quote }: { quote: Quote }) {
+  const price = (value: number) => money(value, quote.currency)
+  return <dl className="quote-summary">
+    <div><dt>Base rental · {quote.days} {quote.days === 1 ? 'day' : 'days'}</dt><dd>{price(quote.base)}</dd></div>
+    {quote.options.map(option => <div key={option.id}><dt>{option.name}</dt><dd>{price(option.amount)}</dd></div>)}
+    {!!quote.discount && <div><dt>{quote.promotion?.name || 'Discount'}</dt><dd>−{price(quote.discount)}</dd></div>}
+    <div><dt>Rental total</dt><dd><strong>{price(quote.total)}</strong></dd></div>
+    <div><dt>Refundable deposit</dt><dd>{price(quote.deposit)}</dd></div>
+    <div><dt>Included distance</dt><dd>{quote.included_km} km</dd></div>
+  </dl>
+}
+
+function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: RentalOption[]; meta?: Meta }) {
+  const [params] = useSearchParams()
+  const location = useLocation()
+  const login = '/sign-in?next=' + encodeURIComponent(location.pathname + location.search)
+  const { data: user } = useSession()
+  const client = useQueryClient()
+  const [step, setStep] = useState(1)
+  const [starts, setStarts] = useState(params.get('starts_at') || '')
+  const [ends, setEnds] = useState(params.get('ends_at') || '')
+  const [selected, setSelected] = useState<number[]>([])
+  const [coupon, setCoupon] = useState(params.get('coupon') || '')
+  const [phone, setPhone] = useState('')
+  const [method, setMethod] = useState('at_agency')
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID())
+  const input: RentalInput = { vehicle_id: vehicle.id, branch_id: vehicle.branch_id, return_branch_id: vehicle.branch_id, starts_at: starts, ends_at: ends, options: selected, coupon: coupon.trim() || undefined }
+  const estimate = useMutation({
+    mutationFn: () => api<Quote>('/catalog/quote', { method: 'POST', body: input }),
+    onSuccess: () => { setStep(2); setRequestKey(crypto.randomUUID()) },
+  })
+  const booking = useMutation({
+    mutationFn: () => api<Booking>('/customer/bookings', { method: 'POST', body: {
+      ...input, phone, terms_accepted: true, payment_method: method, request_key: requestKey, expected_total: estimate.data?.total, expected_deposit: estimate.data?.deposit,
+    } }),
+    onSuccess: () => { setStep(3); void client.invalidateQueries({ queryKey: ['customer'] }); void client.invalidateQueries({ queryKey: ['vehicle', vehicle.slug] }) },
+  })
+  const branch = meta?.branches.find(item => item.id === vehicle.branch_id)
+  return <section className="reservation-panel">
+    <div className="reservation-price"><strong>{money(vehicle.daily_rate || 0, meta?.currency)}</strong><span> / day</span></div>
+    <h2>{step === 1 ? 'Plan your rental' : step === 2 ? 'Review your request' : 'Request received'}</h2>
+    {step < 3 && <p className="muted">Step {step} of 2 · {branch?.name || 'Pickup branch'}</p>}
+    {step === 1 && <form className="stack" onSubmit={event => { event.preventDefault(); estimate.mutate() }}>
+      <Field label={'Pickup · ' + (meta?.timezone || 'Africa/Casablanca')}><input value={starts} onChange={event => setStarts(event.target.value)} type="datetime-local" required /></Field>
+      <Field label="Return time"><input value={ends} onChange={event => setEnds(event.target.value)} type="datetime-local" min={starts || undefined} required /></Field>
+      <Field label="Promotion code (optional)"><input value={coupon} onChange={event => setCoupon(event.target.value)} maxLength={32} autoComplete="off" /></Field>
+      {!!options.length && <fieldset className="option-list"><legend>Rental extras</legend>{options.map(option =>
+        <label key={option.id}><input type="checkbox" checked={selected.includes(option.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, option.id] : previous.filter(id => id !== option.id))} />
+          {option.name} <small>{money(option.price, meta?.currency)}{option.per_day ? '/day' : ''}</small></label>)}</fieldset>}
+      <ErrorBox error={estimate.error} />
+      <button className="button primary wide" disabled={estimate.isPending || (!!ends && ends <= starts)}><CalendarDays size={17} />{estimate.isPending ? 'Checking…' : 'Check dates and price'}</button>
+    </form>}
+    {step === 2 && estimate.data && <form className="stack" onSubmit={event => { event.preventDefault(); booking.mutate() }}>
+      <QuoteSummary quote={estimate.data} />
+      <p className="muted">{starts.replace('T', ' ')} to {ends.replace('T', ' ')}. Return to {branch?.city || 'the pickup branch'}.</p>
+      {user?.role === 'customer' ? <>
+        <Field label="Contact phone"><input type="tel" value={phone} onChange={event => setPhone(event.target.value)} minLength={7} maxLength={32} placeholder="+212…" required /></Field>
+        <Field label="Payment preference"><Select value={method} onChange={event => setMethod(event.target.value)}><option value="at_agency">Pay at the agency</option><option value="bank_transfer">Request bank transfer instructions</option></Select></Field>
+        <label className="check-line"><input type="checkbox" required />I accept the rental terms shown below.</label>
+        <p className="terms">{meta?.terms}</p>
+        {meta?.demo && <p className="notice">Demo booking. Use fictional contact information.</p>}
+        <ErrorBox error={booking.error} />
+        <button className="button primary wide" disabled={booking.isPending}>Submit reservation request</button>
+      </> : user ? <p className="notice">Sign in with a customer account to request this rental.</p> : <Link to={login} className="button primary wide">Sign in to request</Link>}
+      <button type="button" className="button outline wide" onClick={() => { booking.reset(); setStep(1) }}>Edit dates or extras</button>
+    </form>}
+    {step === 3 && booking.data && <div className="stack">
+      <div className="notice success"><Check size={20} /> Reference {booking.data.reference}</div>
+      <p>Your branch will review the request. Track your pickup details and payment status in your account.</p>
+      <Status value={booking.data.status} />
+      <Link className="button primary wide" to={'/account/bookings/' + booking.data.id}>View reservation</Link>
+    </div>}
+  </section>
+}
+
+function PurchaseForm({ vehicle, meta }: { vehicle: Vehicle; meta?: Meta }) {
+  const { data: user } = useSession()
+  const client = useQueryClient()
+  const location = useLocation()
+  const inquiry = useMutation({
+    mutationFn: (body: { kind: string; message: string }) =>
+      api<Lead>('/customer/sales', { method: 'POST', body: { ...body, vehicle_id: vehicle.id } }),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['customer', 'sales'] }) },
+  })
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    inquiry.mutate({ kind: String(data.get('kind')), message: String(data.get('message')) })
+  }
+  return <section className="reservation-panel">
+    <div className="reservation-price"><strong>{money(vehicle.sale_price || 0, meta?.currency)}</strong></div><h2>Request information</h2>
+    <p className="muted">Your inquiry goes to the vehicle’s sales branch.</p>
+    {inquiry.data ? <div className="stack"><div role="status" className="notice success"><Check size={18} />Reference {inquiry.data.reference}</div><Link className="button primary wide" to="/account/sales">Track purchase inquiry</Link></div> :
+      user?.role === 'customer' ? <form className="stack" onSubmit={submit}>
+        <Field label="I want to"><Select name="kind"><option value="inquiry">Ask a question</option><option value="quotation">Request a quotation</option><option value="test_drive">Request a test drive</option><option value="viewing">Schedule a viewing</option><option value="offer">Submit an offer</option></Select></Field>
+        <Field label="Message (optional)"><textarea name="message" maxLength={2000} rows={4} placeholder="Tell the sales branch what would help." /></Field>
+        <ErrorBox error={inquiry.error} /><button className="button primary wide" disabled={inquiry.isPending}>Send purchase inquiry</button>
+      </form> : user ? <p className="notice">Use a customer account to send an inquiry.</p> :
+        <Link className="button primary wide" to={'/sign-in?next=' + encodeURIComponent(location.pathname + location.search)}>Sign in to inquire</Link>}
+  </section>
+}
+
+export function VehicleDetail() {
+  const { slug } = useParams()
+  const [params, setParams] = useSearchParams()
+  const { data: meta } = useMeta()
+  const detail = useQuery({ queryKey: ['vehicle', slug], queryFn: () => api<Details>('/catalog/vehicles/' + encodeURIComponent(slug || '')) })
+  const vehicle = detail.data?.vehicle
+  useEffect(() => {
+    if (!vehicle) return
+    localStorage.setItem('autosphere.recent', JSON.stringify([vehicle, ...readVehicles('autosphere.recent').filter(item => item.id !== vehicle.id)].slice(0, 6)))
+  }, [vehicle])
+  if (detail.isPending) return <main className="wrap page-standard"><Loading /></main>
+  if (detail.isError || !detail.data || !vehicle) return <main className="wrap page-standard"><ErrorBox error={detail.error} /><Link to="/rent">Return to the fleet</Link></main>
+  const buy = (!!vehicle.sale_price && params.get('mode') === 'buy') || !vehicle.daily_rate
+  const branch = meta?.branches.find(item => item.id === vehicle.branch_id)
+  function changeMode(value: string) {
+    const next = new URLSearchParams(params)
+    next.set('mode', value)
+    setParams(next)
+  }
+  return <main className="wrap page-standard">
+    <div className="page-heading">
+      <p className="eyebrow"><span />{meta?.categories.find(item => item.id === vehicle.category_id)?.name || 'AUTOSPHERE FLEET'}</p>
+      <h1>{vehicle.brand} {vehicle.model}</h1><p className="detail-meta"><MapPin size={17} />{branch?.name || 'Agency pickup'} <span>·</span> {vehicle.year} <span>·</span> {vehicle.reference}</p>
+    </div>
+    <div className="detail-layout">
+      <div className="stack">
+        {vehicle.image ? <Dialog.Root><div className="detail-image"><img src={vehicle.image} alt={vehicle.brand + ' ' + vehicle.model} />
+          <Dialog.Trigger asChild><button className="icon-button" aria-label="Open photo fullscreen"><Maximize size={20} /></button></Dialog.Trigger></div>
+          <Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content className="photo-dialog">
+            <Dialog.Title className="sr-only">{vehicle.brand} {vehicle.model}</Dialog.Title>
+            <Dialog.Description className="sr-only">Vehicle photograph</Dialog.Description>
+            <img src={vehicle.image} alt={vehicle.brand + ' ' + vehicle.model} /><Dialog.Close asChild><button className="icon-button" aria-label="Close gallery"><X /></button></Dialog.Close>
+          </Dialog.Content></Dialog.Portal></Dialog.Root> : <div className="vehicle-placeholder detail-image"><CarFront size={60} /><span>Photo unavailable</span></div>}
+        {meta?.demo && vehicle.image && <small className="muted">Illustrative model photo · Condition photos are supplied by the branch.</small>}
+        <div className="spec-tiles">
+          {vehicle.fuel && <div><Fuel /><span>Fuel<strong>{vehicle.fuel}</strong></span></div>}
+          {vehicle.transmission && <div><Gauge /><span>Transmission<strong>{vehicle.transmission}</strong></span></div>}
+          {vehicle.seats && <div><Users /><span>Capacity<strong>{vehicle.seats} seats</strong></span></div>}
+          <div><CarFront /><span>Condition<strong>{vehicle.condition}</strong></span></div>
+        </div>
+        <section className="surface"><h2>Vehicle details</h2><p>{vehicle.description || 'Contact the branch for additional specifications.'}</p><p className="muted">Mileage · {vehicle.mileage.toLocaleString()} km</p></section>
+        {!!vehicle.daily_rate && <section className="surface"><h2>Fleet availability</h2>
+          <p className="muted">Upcoming blocked periods shown in {meta?.timezone || 'Africa/Casablanca'}. Use the date form to verify a rental.</p>
+          {detail.data.busy.length ? <ul className="busy-list">{detail.data.busy.slice(0, 8).map(item => <li key={item.starts_at}>{dateLabel(item.starts_at, meta?.timezone)} – {dateLabel(item.ends_at, meta?.timezone)}</li>)}</ul> : <p>No upcoming blocks to display.</p>}
+        </section>}
+        {branch && <section className="surface"><h2>Pickup branch</h2><p>{branch.name} · {branch.address}</p></section>}
+        <PublishedReviews vehicle={vehicle.slug} />
+      </div>
+      <aside className="detail-sidebar">
+        {!!vehicle.daily_rate && !!vehicle.sale_price && <div className="segmented wide"><button aria-pressed={!buy} className={buy ? '' : 'selected'} onClick={() => changeMode('rent')}>Rent this vehicle</button><button aria-pressed={buy} className={buy ? 'selected' : ''} onClick={() => changeMode('buy')}>Buy this vehicle</button></div>}
+        {buy ? <PurchaseForm key={vehicle.id} vehicle={vehicle} meta={meta} /> : <BookingForm key={vehicle.id} vehicle={vehicle} options={detail.data.options} meta={meta} />}
+      </aside>
+    </div>
+  </main>
+}

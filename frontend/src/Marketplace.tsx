@@ -1,0 +1,307 @@
+import { useState, type FormEvent } from 'react'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { Bike, CalendarDays, Car, CarFront, Fuel, Gauge, GitCompareArrows, Grid2X2, Headphones, Heart, List, MapPin, Search, ShieldCheck, SlidersHorizontal, Users, X, Zap } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { api, useMeta } from './api'
+import { PublishedReviews, useFaqs } from './Content'
+import { useLocale } from './locale'
+import { readVehicles, useShortlist } from './shortlist'
+import type { Meta, Page, Vehicle } from './types'
+import { ErrorBox, Field, Loading, money, Paging, Select } from './ui'
+
+type Mode = 'rent' | 'buy'
+
+function VehicleImage({ vehicle }: { vehicle: Vehicle }) {
+  return vehicle.image
+    ? <img loading="lazy" src={vehicle.image} alt={vehicle.brand + ' ' + vehicle.model} />
+    : <div className="vehicle-placeholder"><CarFront size={42} strokeWidth={1.2} /><span>Photo unavailable</span></div>
+}
+
+export function VehicleCard({ vehicle, mode = 'rent', search = '', meta }: { vehicle: Vehicle; mode?: Mode; search?: string; meta?: Meta }) {
+  const { saved, compared, toggleSaved, toggleCompared } = useShortlist()
+  const { t } = useLocale()
+  const [error, setError] = useState<unknown>()
+  const [saving, setSaving] = useState(false)
+  const isSaved = saved.some(item => item.id === vehicle.id)
+  const isCompared = compared.some(item => item.id === vehicle.id)
+  const category = meta?.categories.find(item => item.id === vehicle.category_id)?.name
+  const branch = meta?.branches.find(item => item.id === vehicle.branch_id)?.city
+  const rate = mode === 'buy' || !vehicle.daily_rate ? vehicle.sale_price : vehicle.daily_rate
+  const daily = mode === 'rent' && !!vehicle.daily_rate
+  return <article className="vehicle-card">
+    <div className="vehicle-image">
+      <Link to={'/vehicle/' + vehicle.slug + search} aria-label={'View ' + vehicle.brand + ' ' + vehicle.model}><VehicleImage vehicle={vehicle} /></Link>
+      {category && <span className="image-category">{category}</span>}
+      <button title={t.saved} aria-label={isSaved ? 'Remove from favorites' : 'Save to favorites'} aria-pressed={isSaved} className="icon-button save-button" disabled={saving}
+        onClick={async () => { setSaving(true); setError(undefined); try { await toggleSaved(vehicle) } catch (failure) { setError(failure) } finally { setSaving(false) } }}>
+        <Heart size={18} fill={isSaved ? 'currentColor' : 'none'} />
+      </button>
+    </div>
+    <div className="vehicle-copy">
+      <div className="vehicle-meta"><span><MapPin size={14} /> {branch || 'Agency pickup'}</span><span>{vehicle.year}</span></div>
+      <h3><Link to={'/vehicle/' + vehicle.slug + search}>{vehicle.brand} {vehicle.model}</Link></h3>
+      <div className="spec-row">{vehicle.transmission && <span><Gauge size={15} />{vehicle.transmission}</span>}
+        {vehicle.fuel && <span><Fuel size={15} />{vehicle.fuel}</span>}{vehicle.seats && <span><Users size={15} />{vehicle.seats} seats</span>}</div>
+      <div className="vehicle-price"><div>{rate ? <><strong>{money(rate, meta?.currency)}</strong>{daily && <small> / day</small>}</> : <small>Enquire for pricing</small>}</div>
+        <button className="icon-button" aria-label={isCompared ? 'Remove from comparison' : 'Add to comparison'} aria-pressed={isCompared} title={t.compare} onClick={() => toggleCompared(vehicle)}><GitCompareArrows size={18} /></button></div>
+      <ErrorBox error={error} />
+    </div>
+  </article>
+}
+
+function SearchPanel({ meta }: { meta?: Meta }) {
+  const { t } = useLocale()
+  const [mode, setMode] = useState<Mode>('rent')
+  const [branch, setBranch] = useState('')
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const query = new URLSearchParams()
+    new FormData(event.currentTarget).forEach((value, key) => { if (value) query.set(key, String(value)) })
+    const pickup = query.get('starts_at')
+    const dropoff = query.get('ends_at')
+    if ((pickup || dropoff) && (!pickup || !dropoff || dropoff <= pickup)) {
+      setError('Select a pickup and a later return time.')
+      return
+    }
+    if (query.get('max_price')) query.set('max_price', String(Math.round(Number(query.get('max_price')) * 100)))
+    navigate('/' + mode + (query.size ? '?' + query : ''))
+  }
+  return <div className="search-panel">
+    <div className="search-tabs" aria-label="Vehicle search type">
+      <button type="button" className={mode === 'rent' ? 'active' : ''} aria-pressed={mode === 'rent'} onClick={() => { setMode('rent'); setError('') }}><CarFront size={20} />{t.rent}</button>
+      <button type="button" className={mode === 'buy' ? 'active' : ''} aria-pressed={mode === 'buy'} onClick={() => { setMode('buy'); setError('') }}><Car size={20} />{t.buy}</button>
+    </div>
+    <form className="quick-search" onSubmit={search} key={mode} onChange={() => setError('')}>
+      <Field label={<><MapPin size={14} /> {mode === 'rent' ? t.pickup : t.locations}</>}>
+        <Select name="branch" value={branch} onChange={event => setBranch(event.target.value)}>
+          <option value="">{t.allBranches}</option>
+          {meta?.branches.map(location => <option key={location.id} value={location.id}>{location.city}</option>)}
+        </Select>
+      </Field>
+      {mode === 'rent' ? <>
+        <Field label={<><MapPin size={14} /> {t.dropoff}</>}><Select aria-label={t.dropoff} value={branch} disabled><option value="">Same as pickup</option>{meta?.branches.map(location => <option key={location.id} value={location.id}>{location.city}</option>)}</Select></Field>
+        <Field label={<><CalendarDays size={14} /> {t.pickupDate}</>}><input type="datetime-local" name="starts_at" /></Field>
+        <Field label={<><CalendarDays size={14} /> {t.returnDate}</>}><input type="datetime-local" name="ends_at" /></Field>
+      </> : <>
+        <Field label="Brand"><Select name="brand"><option value="">All brands</option>{meta?.brands.map(brand => <option key={brand}>{brand}</option>)}</Select></Field>
+        <Field label={'Max. price (' + (meta?.currency || 'MAD') + ')'}><input name="max_price" type="number" min="1" max="10000000" placeholder="Any price" /></Field>
+        <Field label="Condition"><Select name="condition"><option value="">Any condition</option><option value="new">New</option><option value="used">Used</option></Select></Field>
+      </>}
+      <Field label={t.category}><Select name="category"><option value="">{t.any}</option>{meta?.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</Select></Field>
+      <button className="button primary"><Search size={18} />{t.search}</button>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </form>
+  </div>
+}
+
+function AgencyMap({ meta }: { meta?: Meta }) {
+  const [branchId, setBranchId] = useState<number>()
+  const branches = meta?.branches.filter(branch => branch.latitude !== null && branch.longitude !== null) || []
+  const selected = branches.find(branch => branch.id === branchId)
+  const latitude = Number(selected?.latitude)
+  const longitude = Number(selected?.longitude)
+  const marker = selected && new URLSearchParams({
+    bbox: [longitude - .018, latitude - .013, longitude + .018, latitude + .013].join(','),
+    layer: 'mapnik', marker: latitude + ',' + longitude,
+  })
+  if (!branches.length) return null
+  return <div className="agency-map">
+    <div className="row-actions">{branches.map(branch => <button key={branch.id} type="button" className="button outline"
+      aria-pressed={branch.id === branchId} onClick={() => setBranchId(branch.id)}><MapPin size={16} />Map of {branch.city}</button>)}</div>
+    {selected && <section className="surface"><h3>{selected.name}</h3><p>{selected.address}</p>
+      <iframe src={'https://www.openstreetmap.org/export/embed.html?' + marker} title={'Map of ' + selected.name} loading="lazy" referrerPolicy="no-referrer" />
+      <Link className="text-button" to={'/rent?branch=' + selected.id}>Browse this branch</Link>
+    </section>}
+  </div>
+}
+
+export function Home() {
+  const { locale, t } = useLocale()
+  const { data: meta } = useMeta()
+  const faqs = useFaqs()
+  const [mode, setMode] = useState<Mode>('rent')
+  const [recent] = useState(() => readVehicles('autosphere.recent').slice(0, 3))
+  const featured = useQuery({
+    queryKey: ['catalog', 'featured', mode],
+    queryFn: () => api<Page<Vehicle>>('/catalog?mode=' + mode + '&featured=1&per_page=3'),
+  })
+  const content = meta?.homepage
+  const title = (locale === 'en' && content?.title) || t.headline
+  const newsletter = useMutation({ mutationFn: (email: string) => api('/newsletter', { method: 'POST', body: { email } }) })
+  const questions = faqs.data?.length ? faqs.data.map(item => [item.content.title, item.content.body]) :
+    [['When is my rental confirmed?', 'After you submit a request, your branch reviews it. Follow the status and pickup information in your account.'],
+      ['How do security deposits work?', 'Your quote shows the refundable security deposit separately from rental charges. The branch records its collection and release.'],
+      ['Can I try a vehicle before buying?', 'Choose a vehicle for sale and submit a test drive request. Your branch can schedule an appointment and update your account.']]
+  return <>
+    <section className="hero">
+      <div className="wrap hero-inner">
+        <div className="hero-content">
+          <p className="eyebrow"><span /> VEHICLE RENTAL &amp; SALES IN MOROCCO</p>
+          <h1>{title === 'The road is yours.' ? <>The road<br />is <em>yours.</em></> : title}</h1>
+          <p className="hero-subtitle">{(locale === 'en' && content?.subtitle) || t.subtitle}</p>
+          <Link to="/rent" className="button primary"><CarFront size={19} />{t.fleet}</Link>
+        </div>
+        <div className="hero-caption">Porsche 718 Spyder <span /> Illustrative photography</div>
+        <SearchPanel meta={meta} />
+      </div>
+    </section>
+    <div className="trust">
+      <div className="wrap trust-grid">
+        <div><MapPin /><span><strong>Local pickup</strong><small>Find a branch near you</small></span></div>
+        <div><ShieldCheck /><span><strong>Upfront pricing</strong><small>See costs and deposits before booking</small></span></div>
+        <div><CalendarDays /><span><strong>Flexible rentals</strong><small>Daily, weekly, and monthly</small></span></div>
+        <div><Headphones /><span><strong>Booking support</strong><small>Get help from your account</small></span></div>
+      </div>
+    </div>
+    <section className="wrap home-section">
+      <div className="section-head">
+        <div><p className="eyebrow"><span />{t.featured}</p><h2>{content?.collection_heading || 'Find your next drive.'}</h2></div>
+        <div className="segmented"><button className={mode === 'rent' ? 'selected' : ''} aria-pressed={mode === 'rent'} onClick={() => setMode('rent')}>{t.rent}</button><button className={mode === 'buy' ? 'selected' : ''} aria-pressed={mode === 'buy'} onClick={() => setMode('buy')}>{t.buy}</button></div>
+      </div>
+      {featured.isError ? <ErrorBox error={featured.error} /> : featured.isPending ? <Loading label="Loading the collection…" /> :
+        featured.data.data.length ? <div className="vehicle-grid">{featured.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} />)}</div> :
+          <div className="empty">The featured collection is being updated.</div>}
+      <div className="section-actions"><Link className="button outline" to={'/' + mode}>View {mode === 'rent' ? 'all rentals' : 'vehicles for sale'}</Link>{meta?.demo && <small>{t.demo} · Vehicle photos are illustrative.</small>}</div>
+    </section>
+    {meta && <section className="category-band">
+      <div className="wrap home-section"><div className="section-head"><div><p className="eyebrow"><span />BROWSE BY CATEGORY</p><h2>Every kind of journey.</h2></div><Link className="button outline" to="/rent">View all categories</Link></div>
+        <div className="category-grid">{meta.categories.filter(category => ['sports', 'suv', 'electric', 'economy', 'bicycles', 'luxury'].includes(category.slug)).map(category =>
+          <Link key={category.id} to={'/rent?category=' + category.id}>{category.slug === 'electric' ? <Zap /> : category.slug === 'bicycles' ? <Bike /> : <CarFront />}<strong>{category.name}</strong></Link>)}</div>
+        {!!meta.brands.length && <div className="section-actions brand-links"><strong>Browse by brand</strong>{meta.brands.map(brand => <Link key={brand} to={'/rent?brand=' + encodeURIComponent(brand)}>{brand}</Link>)}</div>}
+      </div>
+    </section>}
+    <section className="wrap home-section" id="locations">
+      <div className="location-feature">
+        <img src="/images/atlas.webp" loading="lazy" alt="Winding road through the Atlas Mountains" />
+        <div><p className="eyebrow"><span /> OUR LOCATIONS</p><h2>{content?.story_heading || 'Pick up closer to your plans.'}</h2>
+          <p>{content?.story_body || 'Start from a city that works for you. Browse each branch to see its fleet and pickup details.'}</p>
+          <div className="location-links">{meta?.branches.map(branch => <Link key={branch.id} to={'/rent?branch=' + branch.id}><MapPin size={17} />{branch.city}</Link>)}</div>
+        </div>
+      </div>
+      <AgencyMap meta={meta} />
+    </section>
+    {!!recent.length && <section className="wrap recent-section"><h2>Recently viewed</h2><div className="vehicle-grid">
+      {recent.map(vehicle => <VehicleCard vehicle={vehicle} key={vehicle.id} meta={meta} />)}
+    </div></section>}
+    <PublishedReviews />
+    <section className="wrap home-section lower-home" id="support">
+      <div><p className="eyebrow"><span /> BOOKING SUPPORT</p><h2>Before you drive.</h2><div className="faq">
+        {questions.map(([question, answer]) =>
+          <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
+      </div></div>
+      <div className="newsletter"><p className="eyebrow"><span /> AUTOSPHERE UPDATES</p><h3>New to the fleet.</h3><p>Sign up for new arrivals and AutoSphere news.</p>
+        <form onSubmit={event => { event.preventDefault(); newsletter.mutate(String(new FormData(event.currentTarget).get('email'))) }}>
+          <Field label="Email address"><input name="email" type="email" placeholder="you@example.com" required /></Field>
+          <button className="button primary" disabled={newsletter.isPending}>Subscribe</button>
+        </form>
+        {newsletter.isSuccess && <p role="status">You’re subscribed.</p>}<ErrorBox error={newsletter.error} />
+      </div>
+    </section>
+  </>
+}
+
+const accepted = ['q', 'branch', 'brand', 'category', 'fuel', 'transmission', 'condition', 'sort', 'page', 'starts_at', 'ends_at', 'min_price', 'max_price', 'seats', 'year', 'max_mileage']
+
+export function Catalog({ mode }: { mode: Mode }) {
+  const [params, setParams] = useSearchParams()
+  const [layout, setLayout] = useState<'grid' | 'list'>('grid')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const { data: meta } = useMeta()
+  const filtered = new URLSearchParams({ mode })
+  for (const key of accepted) {
+    const value = params.get(key)
+    if (value) filtered.set(key, value)
+  }
+  const results = useQuery({ queryKey: ['catalog', filtered.toString()], queryFn: () => api<Page<Vehicle>>('/catalog?' + filtered), placeholderData: keepPreviousData })
+  const update = (key: string, value: string) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value); else next.delete(key)
+    if (key !== 'page') next.delete('page')
+    setParams(next)
+  }
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const next = new URLSearchParams()
+    const form = new FormData(event.currentTarget)
+    form.forEach((value, key) => { if (value) next.set(key, key === 'max_price' ? String(Math.round(Number(value) * 100)) : String(value)) })
+    if (params.get('sort')) next.set('sort', params.get('sort')!)
+    setParams(next)
+    setFiltersOpen(false)
+  }
+  const category = meta?.categories.find(item => String(item.id) === params.get('category'))
+  const cycle = !!category && /bicycl|bike|scooter/.test(category.slug)
+  return <main className="wrap catalog">
+    <div className="page-heading"><p className="eyebrow"><span /> AUTOSPHERE FLEET</p><h1>{mode === 'rent' ? 'Find a rental.' : 'Find your next vehicle.'}</h1>
+      <p>{mode === 'rent' ? 'Search by pickup branch and travel dates to check availability.' : 'Browse vehicles for sale and request a viewing or test drive.'}</p></div>
+    <div className="catalog-layout">
+      <aside className={'filter-panel ' + (filtersOpen ? 'filters-open' : '')}>
+        <div className="filter-heading"><h2>Filters</h2><div><button className="text-button" onClick={() => setParams({})}>Clear</button><button className="icon-button close-filters" aria-label="Close filters" onClick={() => setFiltersOpen(false)}><X size={17} /></button></div></div>
+        <form key={params.toString()} className="stack" onSubmit={apply}>
+          <Field label="Search"><input name="q" defaultValue={params.get('q') || ''} maxLength={80} placeholder="Make or model" /></Field>
+          <Field label="Location"><Select name="branch" defaultValue={params.get('branch') || ''}><option value="">All locations</option>{meta?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.city}</option>)}</Select></Field>
+          <Field label="Category"><Select name="category" defaultValue={params.get('category') || ''}><option value="">All categories</option>{meta?.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
+          <Field label="Brand"><Select name="brand" defaultValue={params.get('brand') || ''}><option value="">All brands</option>{meta?.brands.map(brand => <option key={brand}>{brand}</option>)}</Select></Field>
+          {mode === 'rent' ? <>
+            <Field label="Pickup time"><input type="datetime-local" name="starts_at" defaultValue={params.get('starts_at') || ''} /></Field>
+            <Field label="Return time"><input type="datetime-local" name="ends_at" defaultValue={params.get('ends_at') || ''} /></Field>
+          </> : <Field label="Condition"><Select name="condition" defaultValue={params.get('condition') || ''}><option value="">Any condition</option><option value="new">New</option><option value="used">Used</option></Select></Field>}
+          <Field label={mode === 'rent' ? 'Max. daily rate (' + (meta?.currency || 'MAD') + ')' : 'Max. price (' + (meta?.currency || 'MAD') + ')'}><input type="number" min="1" max="10000000" name="max_price" defaultValue={params.get('max_price') ? Number(params.get('max_price')) / 100 : ''} /></Field>
+          {!cycle && <><Field label="Fuel"><Select name="fuel" defaultValue={params.get('fuel') || ''}><option value="">All fuel types</option>{['Petrol', 'Diesel', 'Hybrid', 'Electric'].map(fuel => <option key={fuel}>{fuel}</option>)}</Select></Field>
+            <Field label="Transmission"><Select name="transmission" defaultValue={params.get('transmission') || ''}><option value="">All transmissions</option><option>Automatic</option><option>Manual</option></Select></Field></>}
+          <button className="button primary"><Search size={17} />Apply filters</button>
+        </form>
+      </aside>
+      <section aria-label="Vehicle results">
+        <div className="result-toolbar">
+          <button className="button outline mobile-filters" onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} />Filters</button>
+          <span aria-live="polite">{results.data ? results.data.total + ' vehicles' : 'Fleet results'}</span>
+          <div className="toolbar-controls">
+            <Select aria-label="Sort vehicles" value={params.get('sort') || 'recommended'} onChange={event => update('sort', event.target.value)}>
+              <option value="recommended">Recommended</option><option value="price_asc">Lowest price</option><option value="price_desc">Highest price</option><option value="newest">Newest model</option>
+            </Select>
+            <button className="icon-button" aria-label="Grid view" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}><Grid2X2 size={17} /></button>
+            <button className="icon-button" aria-label="List view" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={18} /></button>
+          </div>
+        </div>
+        <ErrorBox error={results.error} />
+        {results.isPending ? <Loading label="Searching vehicles…" /> : results.data?.data.length ? <>
+          <div className={'vehicle-grid catalog-grid ' + (layout === 'list' ? 'list-layout' : '')}>
+            {results.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} search={mode === 'buy' ? '?mode=buy' : params.get('starts_at') && params.get('ends_at') ? '?' + new URLSearchParams({ starts_at: params.get('starts_at')!, ends_at: params.get('ends_at')! }) : ''} />)}
+          </div>
+          <Paging current={results.data.current_page} last={results.data.last_page} go={page => update('page', String(page))} />
+        </> : !results.isError && <div className="empty"><CarFront size={35} /><h3>No vehicles found</h3><p>Try another location, category, or set of dates.</p><button className="button outline" onClick={() => setParams({})}>Clear filters</button></div>}
+      </section>
+    </div>
+  </main>
+}
+
+export function Saved() {
+  const { saved } = useShortlist()
+  const { data: meta } = useMeta()
+  return <main className="wrap page-standard"><div className="page-heading"><h1>Favorites</h1><p>Vehicles you’ve saved for another look.</p></div>
+    {saved.length ? <div className="vehicle-grid">{saved.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} meta={meta} />)}</div> :
+      <div className="empty"><Heart size={28} /><p>Your favorites list is empty.</p><Link className="button primary" to="/rent">Browse vehicles</Link></div>}
+  </main>
+}
+
+export function Compare() {
+  const { compared, toggleCompared } = useShortlist()
+  const { data: meta } = useMeta()
+  const specs: [string, (v: Vehicle) => string | number | null][] = [
+    ['Rental per day', v => v.daily_rate ? money(v.daily_rate, meta?.currency) : null],
+    ['Sale price', v => v.sale_price ? money(v.sale_price, meta?.currency) : null],
+    ['Refundable deposit', v => v.daily_rate ? money(v.deposit, meta?.currency) : null],
+    ['Year', v => v.year], ['Condition', v => v.condition], ['Fuel', v => v.fuel],
+    ['Transmission', v => v.transmission], ['Seats', v => v.seats], ['Mileage', v => v.mileage.toLocaleString() + ' km'],
+  ]
+  return <main className="wrap page-standard"><div className="page-heading"><h1>Compare vehicles</h1><p>Compare up to three vehicles side by side.</p></div>
+    {!compared.length ? <div className="empty"><GitCompareArrows size={30} /><p>Add vehicles using the compare button on a listing.</p><Link className="button primary" to="/rent">Browse vehicles</Link></div> :
+      <div className="table-scroll"><table className="compare-table"><thead><tr><th scope="col">Vehicle</th>{compared.map(vehicle => <th key={vehicle.id} scope="col"><VehicleImage vehicle={vehicle} />
+        <Link to={'/vehicle/' + vehicle.slug}>{vehicle.brand} {vehicle.model}</Link>
+        <button className="icon-button" aria-label={'Remove ' + vehicle.brand + ' ' + vehicle.model} onClick={() => toggleCompared(vehicle)}><X size={16} /></button></th>)}</tr></thead>
+        <tbody>{specs.map(([label, value]) => <tr key={label} className={new Set(compared.map(value)).size > 1 ? 'different' : ''}><th scope="row">{label}</th>{compared.map(vehicle => <td key={vehicle.id}>{value(vehicle) ?? '—'}</td>)}</tr>)}</tbody>
+      </table></div>}
+  </main>
+}

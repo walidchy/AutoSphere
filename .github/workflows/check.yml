@@ -1,0 +1,120 @@
+name: Application checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: autosphere_ci
+          POSTGRES_PASSWORD: autosphere_ci_local_service
+          POSTGRES_DB: autosphere_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U autosphere_ci -d autosphere_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: autosphere_test
+      DB_USERNAME: autosphere_ci
+      DB_PASSWORD: autosphere_ci_local_service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, mbstring, dom
+      - run: cp .env.example .env
+      - run: composer install --no-interaction --prefer-dist
+      - run: php artisan key:generate --no-interaction
+      - run: php artisan test
+      - run: composer audit --locked
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit
+
+  browser:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: autosphere_ci
+          POSTGRES_PASSWORD: autosphere_ci_local_service
+          POSTGRES_DB: autosphere_browser_demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U autosphere_ci -d autosphere_browser_demo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: autosphere_browser_demo
+      DB_USERNAME: autosphere_ci
+      DB_PASSWORD: autosphere_ci_local_service
+      AUTOSPHERE_DEMO: 'true'
+      AUTOSPHERE_DEMO_PASSWORD: 'ci-only-fictional-password'
+      AUTOSPHERE_E2E_URL: http://127.0.0.1:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, mbstring, dom
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Prepare a synthetic browser database
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist
+          php artisan key:generate --no-interaction
+          php artisan migrate --seed --no-interaction
+          php artisan serve --host=127.0.0.1 --port=8000 --no-reload > /tmp/autosphere-ci-php.log 2>&1 &
+      - name: Install Chromium and run browser checks
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > /tmp/autosphere-ci-vite.log 2>&1 &
+          curl --fail --retry 15 --retry-connrefused http://127.0.0.1:5173/api/v1/ready
+          npm run test:e2e

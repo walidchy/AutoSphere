@@ -1,0 +1,157 @@
+# AutoSphere implementation report
+
+## Executive summary
+
+AutoSphere currently runs as a native local demo with a PostgreSQL-backed marketplace, customer account, and staff workspace. A customer can receive a priced reservation, submit it and follow its status. Authorized staff can confirm it, record offline payments and security deposits, complete pickup and return, and issue a downloadable invoice. Fleet commitments are coordinated through PostgreSQL locks and interval constraints. The project also supports purchase inquiries, conflict-aware appointments, versioned quotations, promotions, expenses, customer support, and homepage publication.
+
+The application has local demonstration coverage. Private operation with real records and public commercial deployment remain blocked by the incomplete production controls and capabilities listed below.
+
+| Area | Current assessment |
+| --- | --- |
+| Local demonstration | Verified on native PostgreSQL and desktop/mobile Chromium |
+| Private real-business use | Requires operating policy, account security, secure file handling, and approved financial processes |
+| Public commercial deployment | Requires payment, security, privacy, performance, and deployment verification |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Visitor[Customer and staff browser] --> SPA[React and Vite SPA]
+    SPA -->|First-party sessions and REST| API[Laravel and Sanctum]
+    API --> Domain[Pricing, availability, workflow and finance]
+    Domain --> PG[(PostgreSQL)]
+    Scheduler[Laravel scheduler] --> Domain
+    API --> PDFs[Authorized invoice and quotation PDFs]
+```
+
+```mermaid
+erDiagram
+    BRANCHES ||--o{ VEHICLES : operates
+    CATEGORIES ||--o{ VEHICLES : categorizes
+    VEHICLES ||--o{ ALLOCATIONS : occupies
+    VEHICLES ||--o{ BOOKINGS : assigned
+    USERS ||--o{ BOOKINGS : requests
+    BOOKINGS ||--o| ALLOCATIONS : reserves
+    BOOKINGS ||--o{ BOOKING_EVENTS : tracks
+    BOOKINGS ||--o{ BOOKING_CHANGES : revises
+    BOOKINGS ||--o{ PAYMENTS : records
+    BOOKINGS ||--o| INVOICES : issues
+    VEHICLES ||--o{ SALES : offered
+    SALES ||--o{ QUOTATIONS : receives
+    PROMOTIONS ||--o{ PROMOTION_REDEMPTIONS : tracks
+    BRANCHES ||--o{ EXPENSES : incurs
+    SUPPORT_TICKETS ||--o{ SUPPORT_REPLIES : contains
+```
+
+Pricing uses integer minor units and chooses the least-cost combination of applicable daily, weekly, and monthly units. The server applies category options and a single eligible promotion, then records the quote and terms with the reservation. Rental payment entries and refundable security deposit entries use distinct transaction types. Reporting calculates net rental receipts as recorded rental payments less rental refunds. The expense margin subtracts approved operating expenses from net rental receipts. Security deposit liability is collected deposits less releases. Reports filter to the configured currency.
+
+The current role model includes owner, branch manager, rental agent, sales agent, accountant, fleet manager, support, content manager, and customer. The owner can reach all branch records. Staff access a module based on role and its data based on branch. Customers can reach only their own rentals, invoices, support conversations, and sales quotations.
+
+## Workflow design
+
+- **Rental**. Catalog availability and quotes use the same committed vehicle calendar. Booking writes serialize per vehicle, and PostgreSQL independently rejects overlapping intervals. Pending requests hold slots for 30 minutes. Staff confirm, verify payment and handover conditions, record return, and complete the inspection. The invoice preserves itemized charges at issuance. Date amendments retain previous terms and run conflict and price checks at approval.
+- **Sales**. Customers submit inquiries for listed vehicles. Sales staff can schedule conflict-checked appointments and issue revisioned PDFs. A customer can accept or decline an open quote. Reserving a vehicle for sale requires future commitments to be resolved. An authorized user records sale completion after checking offline paperwork.
+- **Fleet and finance**. Staff manage published inventory and physical vehicle commitments. Authorized roles record offline transactions, approve expenses, and export rental transaction records. Reporting reads the stored transaction data.
+
+## Implementation and verification
+
+- **Backend**. Native PHP 8.2 and PostgreSQL 18. PHPUnit passed 16 tests and 175 assertions, including two real concurrent booking workers, overlap and maintenance checks, pricing, status transitions, financial idempotency, branch isolation, document access, date amendments, expense approval, and sales quotations.
+- **Frontend**. ESLint, TypeScript, and the production Vite build passed. Vitest passed 3 display tests.
+- **Browser**. Playwright completed 3 desktop Chromium scenarios with mobile viewport checks. Coverage included public browsing, saved vehicles, comparison, Arabic direction, customer registration, a rental request, sales inquiry, staff confirmation, handover, return, invoice, private PDF upload, maintenance timelines, homepage publication, and localized guide publication. The [screenshots](screenshots/) were taken from the running application using synthetic records.
+- **Dependency audits**. Composer and npm reported zero advisories in the locked dependency sets during verification.
+- **Performance**. A local production build reported an approximately 455 kB main JavaScript chunk and a 419.95 kB separately loaded finance chunk. The main and finance chunks were approximately 136 kB and 120 kB gzip. Six loopback catalog requests returned HTTP 200 with an 8,692-byte first response. Five requests after the first took 197–220 ms. Production load, network, and Core Web Vitals measurements remain open.
+- **Accessibility**. Mobile and desktop navigation, dialog accessibility primitives, visible focus, RTL direction, and reduced motion are present. Screen-reader, contrast, and cross-browser audits remain open.
+
+## Requirement inventory
+
+Each numbered requirement in the brief counts once. The strict completion percentage counts only sections marked **Completed and verified**, divided by all 72 sections. This is a section count. It assigns the same weight to each section and gives no completion credit for partial functionality. The current inventory contains 5 completed and verified, 63 partially implemented, and 4 unimplemented sections. The strict count is 5/72, approximately 7%.
+
+| Brief section | Status | Implementation and open work |
+| --- | --- | --- |
+| 1. Project mission | Partially implemented | Connected marketplace, rental, and staff operations run locally. Some commercial modules remain open. |
+| 2. Technology stack | Partially implemented | React, TypeScript, Vite, Tailwind, Radix, Query, React Hook Form, Zod, Lucide, Recharts, Laravel/Sanctum, PostgreSQL, PHPUnit, Vitest, and Playwright are wired. TanStack Table, LottieFiles, and a dedicated calendar dependency remain open. |
+| 3. Business model | Partially implemented | Rental, sale inquiries, offline recording, and three branches work. Hourly rental, delivery, separate return branches, and full translation remain open. |
+| 4. Vehicle categories | Partially implemented | Owner-configurable categories include cars, utility vehicles, motorcycles, scooters, and bicycles. Rich category-specific schemas remain open. |
+| 5. Roles and permissions | Partially implemented | Fixed role permissions and branch scoping are enforced. A custom permission editor and multiple branch assignments per employee remain open. |
+| 6. Public design | Partially implemented | Original brand, responsive layout, theme switch, and licensed illustrative photos are present. Design and accessibility verification remain limited. |
+| 7. Homepage | Partially implemented | Search, featured fleet, categories, brands, agencies, map, FAQ, and newsletter are present. Localized guides, editable FAQs, and moderated reviews are available. Additional editorial sections and complete homepage CMS controls remain open. |
+| 8. Listings | Partially implemented | Rent and sale search support pagination, URL filters, grid/list views, and shortlist actions. Some specialised filters and collection routes remain open. |
+| 9. Vehicle details | Partially implemented | Specification panels, fullscreen image, branch details, occupied dates, and live quote work. Multi-photo galleries, video, vehicle reviews, and additional policy fields remain open. |
+| 10. Comparison | Partially implemented | Side-by-side view supports three vehicles and highlights differences. Advanced features and protection-plan comparisons remain open. |
+| 11. Favorites and recent views | Partially implemented | Favorites synchronize after login, and recent views are stored locally. Price and availability alerts remain open. |
+| 12. Rental booking | Partially implemented | Quote, contact, terms, payment preference, hold, reference, and account tracking are connected. Online checkout and confirmation documents remain open. |
+| 13. Availability | Partially implemented | Physical vehicle row locks, half-open range exclusion, expiring holds, maintenance blocks, rejected overlaps, and sale checks are tested. Vehicle-class capacity and transfer logistics remain open. |
+| 14. Rental states | Partially implemented | Explicit staff transitions, status history, and scheduled overdue detection are present. Verification, payment-pending, and advanced workflow states remain open. |
+| 15. Pricing | Partially implemented | Exact minor units, daily/weekly/monthly packs, options, and promotions produce immutable quote snapshots. Seasonal and zone-based rates remain open. |
+| 16. Pickup | Partially implemented | Staff verify identity and contract acceptance, check payments, and record mileage, energy, and condition. Private handover photos and documents can be attached. Automated handover PDF generation remains open. |
+| 17. Return | Partially implemented | Return, mileage and late charges, inspection status, and invoice are verified. Private return photos can be attached. Damage disputes and automatic equipment reconciliation remain open. |
+| 18. Extensions and modifications | Partially implemented | Date change and active-rental extension requests support re-quote and staff conflict review. Vehicle and branch changes remain open. |
+| 19. Cancellations and refunds | Partially implemented | Cancellation records reasons and releases occupancy. Authorized personnel can record bounded offline refunds. Configurable cancellation fees and review requests remain open. |
+| 20. Vehicle sales | Partially implemented | Leads, viewing, appointment, quotations, negotiation, vehicle reservation, and recorded sale stages are present. Sales payment and ownership documents remain open. |
+| 21. Test drives | Partially implemented | Staff schedule one-hour test drives with occupancy conflict checks and customer-visible appointments. Test-drive eligibility, agent assignment, and attendance details remain open. |
+| 22. Quotations | Completed and verified | Revisioned quotations, expiry, customer accept/decline, PDF access, and accepted-price checks are covered by API tests. |
+| 23. Customer portal | Partially implemented | Reservations, invoices, leads, quotation responses, favorites, support, and profile are present. Private identity verification and notification preferences remain open. |
+| 24. Admin dashboard | Partially implemented | Live fleet and rental metrics plus finance reports are present. Advanced utilization, conversion, and complete operational analytics remain open. |
+| 25. Admin navigation | Partially implemented | Permission-sensitive navigation covers connected modules. The full requested module taxonomy remains open. |
+| 26. Fleet CRUD | Partially implemented | Staff create, edit, publish, archive, and block vehicles with branch restrictions. Detailed operational and compliance fields remain open. |
+| 27. Availability calendar | Partially implemented | Staff can inspect upcoming appointments, rentals, holds, and maintenance blocks. Day, week, and 30-day vehicle timelines support branch and category filters. Drag-and-drop scheduling and capacity visualization remain open. |
+| 28. Maintenance | Partially implemented | Staff schedule maintenance blocks and update availability. Work orders, providers, service mileage, and reminder automation remain open. |
+| 29. Compliance documents | Partially implemented | Staff can upload private fleet documents and record expiry dates. Automated compliance reminders and retention controls remain open. |
+| 30. Multi-branch | Partially implemented | Three demo branches, coordinates, owner editing, and branch scopes are present. Hours, closures, pricing overrides, and timed transfers remain open. |
+| 31. CRM | Partially implemented | Customer directory, support conversations, and sales pipeline are present. CRM notes, accounts, communication history, and Kanban remain open. |
+| 32. Payments | Partially implemented | Offline payment and refund transactions have idempotency keys and balance limits. Hosted checkout and webhook processing remain open. |
+| 33. Deposits | Partially implemented | Refundable deposit collection and release are tracked separately with scoped permissions. Provider authorization holds, deductions, and disputes remain open. |
+| 34. Financial PDFs | Partially implemented | Rental invoices and sales quotations are downloadable PDFs with snapshots. Other financial and compliance document types remain open. |
+| 35. Expenses | Partially implemented | Branch-scoped expense records, approval, and financial aggregation work. Receipt attachments and supplier management remain open. |
+| 36. Business intelligence | Partially implemented | Recorded rental receipts, refunds, deposits, approved costs, filtered summaries, and CSV work. Sales receipts and advanced business analytics remain open. |
+| 37. Promotions | Partially implemented | Owner-configurable fixed/percent coupons support branch, category, vehicle, dates, minimums, and redemption caps. Additional first-booking and referral rules remain open. |
+| 38. CMS | Partially implemented | Homepage draft and publication work. Pages, guides, and FAQs support English, French, and Arabic entries, scheduled publishing, preview, and revision history. Other homepage blocks and admin settings remain open. |
+| 39. Media library | Not implemented | A media library, uploads, derivatives, and file usage controls remain open. |
+| 40. Blog | Partially implemented | Localized automotive guides support cover images, tags, title search, preview, versions, and scheduled publishing. Author assignment and categories remain open. |
+| 41. Reviews | Partially implemented | Completed rental reviews require approval, with demo reviews labelled. Reviews for completed sales remain open. |
+| 42. Support | Partially implemented | Customer tickets, assigned branch scopes, replies, and closure are tested. Attachments and support notifications remain open. |
+| 43. Notifications | Not implemented | A dedicated notification center, preferences, and production delivery integrations remain open. |
+| 44. Automations | Partially implemented | Hold expiry and overdue rental commands are scheduled. Reminder, compliance, approval, and delivery automations remain open. |
+| 45. CRUD quality | Partially implemented | Fleet, branches, categories, options, promotions, and other connected management screens work. Bulk actions and complete resource history remain open. |
+| 46. Command center | Not implemented | The catalog and customers have search. Cross-module command center remains open. |
+| 47. Motion | Partially implemented | Loading, error, empty states, and reduced-motion CSS are present. Branded Lottie animations remain open. |
+| 48. Error states | Partially implemented | Custom 404 and API error states are present. Dedicated offline, maintenance, and full error recovery screens remain open. |
+| 49. Responsive design | Partially implemented | Desktop and mobile Chromium tests, keyboard focus, modal focus handling, and reduced motion are present. Independent accessibility testing remains open. |
+| 50. Authentication | Partially implemented | Sanctum first-party sessions, registration, sign-in, logout, profile, password changes, and local owner provisioning are present. Account recovery, verification, and MFA remain open. |
+| 51. Application security | Partially implemented | Server authorization, CSRF, rate limits, exact balances, idempotency, audits, and dependency scans are present. Independent security verification remains open. |
+| 52. Privacy and documents | Partially implemented | Invoice, quotation, and uploaded operational document access is isolated. Identity file compliance, retention, access requests, and customer data workflows remain open. |
+| 53. Audit logs | Partially implemented | Rental, sales, CMS, fleet, payments, and configuration actions are logged. Dedicated audit search and export remain open. |
+| 54. Database | Partially implemented | PostgreSQL domain migrations, foreign keys, indexes, and exclusion constraints are active. Storage and broader commercial tables remain open. |
+| 55. Backend architecture | Partially implemented | Laravel modular monolith with controllers, models, form validation, services, scheduler, and commands. Additional domain modules and production jobs remain open. |
+| 56. REST API | Partially implemented | Versioned REST routes, PHP resource shaping, error codes, throttles, and correlation IDs are documented. Payment webhooks and complete OpenAPI schema remain open. |
+| 57. Frontend architecture | Partially implemented | React routes, data fetching, reusable components, forms, and chunk loading are present. Advanced tables and file workflows remain open. |
+| 58. Error handling | Partially implemented | API responses and correlation IDs, explicit form feedback, and loading/error states are present. Error telemetry and full frontend error boundary remain open. |
+| 59. Performance | Partially implemented | Local production build and bundle sizes are measured. Production load, caching, and mobile network metrics remain open. |
+| 60. SEO | Partially implemented | Basic page metadata, routing, and original favicon are present. Per-listing metadata, sitemap, structured data, and server rendering remain open. |
+| 61. Settings | Partially implemented | Owner manages agencies, options, categories, promotions, and homepage. Currency and timezone are deployment settings. Additional runtime policies remain open. |
+| 62. Exports | Partially implemented | Rental transaction CSV and printable PDFs are present. Other exports, dashboards, and PDF summaries remain open. |
+| 63. Demo data | Partially implemented | 54 synthetic vehicles, historical rental receipts, three branches, staff accounts, leads, invoices, and support records are seeded. Full fixture breadth remains open. |
+| 64. Testing | Partially implemented | PHPUnit, Vitest, and Playwright cover connected critical workflows. Coverage for the entire commercial brief remains open. |
+| 65. Release verification | Partially implemented | Composer and npm audits and scoped business tests ran locally. Formal security review, HTTPS hardening, and restore drills remain open. |
+| 66. Deployment preparation | Completed and verified | Local setup and deployment paths, health checks, queue/scheduler commands, backups, and rollback are documented. |
+| 67. Recovery and monitoring | Partially implemented | Readiness, request IDs, and scheduled commands are present. Production monitoring and tested disaster recovery remain open. |
+| 68. Repository structure | Completed and verified | Repository layout, ignore rules, lockfiles, progress log, CI definitions, and project documentation are present. |
+| 69. Roadmap | Partially implemented | Functional slices cover multiple phases. The remaining phase requirements are tracked in this report. |
+| 70. Autonomous development | Completed and verified | Development used a dedicated local database and verified milestones are tracked in the workspace. |
+| 71. Screenshots | Partially implemented | Captured actual desktop, mobile, marketplace, customer, rental, and staff screens. Some requested views depend on features still open. |
+| 72. Final report | Completed and verified | This report records architecture, verification, decisions, screenshots, incomplete requirements, and release blockers. |
+
+## Operating decisions and release blockers
+
+- The system reserves a specific vehicle and requires return to its pickup branch. Transfers and class reservations need capacity and repositioning rules before they can be enabled.
+- MAD and Africa/Casablanca are the deployment defaults. Quote dates are interpreted on the server in the business timezone. Language selection translates core navigation and search text, with Arabic document direction. Additional screens and business content need translation.
+- Sale completion and rental financial transactions currently record offline operations. Provider integration and reconciled payment, deposit, refund, and chargeback workflows are required for live financial use.
+- A verification workflow for identity records, protected upload scanning, compliance reminders, and account recovery remain release blockers.
+- The invoice and quotation layouts are development templates. Business reviewers must validate the actual contracts, fees, cancellation policies, tax treatment, and privacy terms for the relevant jurisdiction.
+- Production security verification, backup restore, load testing, and hosted CI execution remain open. Local verification used isolated fixtures. Existing databases were left intact.
+
+## Local setup, files, and screenshots
+
+See [README](../README.md) for native installation, demo sign-in, and daily commands. See [API](API.md), [deployment preparation](DEPLOYMENT.md), and [security](../SECURITY.md) for operating details. The React code and UI tests live under `frontend/`. Laravel, PostgreSQL migrations, demo fixtures, and PHP tests live under `backend/`. GitHub Actions definitions live under `.github/workflows/`.
+
+Representative screenshots include the [homepage](screenshots/homepage.png), [mobile homepage](screenshots/mobile-homepage.png), [vehicle comparison](screenshots/vehicle-comparison.png), [booking review](screenshots/booking-review.png), [staff operations](screenshots/operations-dashboard.png), [rental handover](screenshots/rental-handover.png), [calendar](screenshots/availability-calendar.png), [finance](screenshots/financial-dashboard.png), and [homepage editor](screenshots/homepage-cms.png).
