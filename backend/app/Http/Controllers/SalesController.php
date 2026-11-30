@@ -9,6 +9,7 @@ use App\Services\CustomerUpdates;
 use App\Services\Availability;
 use App\Services\RentalDates;
 use App\Services\SaleFinance;
+use App\Services\VehicleTransfers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -84,7 +85,7 @@ class SalesController extends Controller
                 DB::table('allocations')->where('sale_id', $sale)->delete();
             }
             if ($next === 'appointment_scheduled') {
-                abort_unless($vehicle->status === 'available', 409, 'The vehicle cannot be scheduled now.');
+                abort_unless($vehicle->status === 'available' && $vehicle->branch_id === $lead->branch_id, 409, 'The vehicle cannot be scheduled at this branch.');
                 $start = RentalDates::parse($data['appointment_at'], 'appointment_at');
                 abort_if($start->isPast(), 422, 'Choose a future appointment.');
                 $dates = new RentalDates($start, $start->addHour());
@@ -101,7 +102,8 @@ class SalesController extends Controller
                     422, 'Use the total from the accepted quotation.');
                 $deposit = $accepted['deposit'] ?? $data['required_deposit'] ?? 0;
                 abort_if($deposit > $data['agreed_price'], 422, 'The deposit cannot exceed the agreed sale price.');
-                abort_unless($vehicle->status === 'available', 409, 'The vehicle cannot be reserved for sale.');
+                abort_unless($vehicle->status === 'available' && $vehicle->branch_id === $lead->branch_id, 409, 'The vehicle cannot be reserved for sale at this branch.');
+                abort_if(VehicleTransfers::open()->where('vehicle_id', $vehicle->id)->exists(), 409, 'Complete or cancel the vehicle transfer before reserving this sale.');
                 abort_if(DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('ends_at', '>', now())->exists(),
                     409, 'Resolve future rentals, maintenance and appointments before reserving this sale.');
                 $vehicle->update(['status' => 'sale_reserved']);

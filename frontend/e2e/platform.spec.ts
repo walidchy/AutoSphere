@@ -269,3 +269,46 @@ test('owner revokes a staff account and can find the audit event', async ({ page
   await signIn(page, email, staffPassword)
   await expect(page.getByRole('alert')).toContainText('Check your email address and password.')
 })
+
+test('owner schedules and records a branch transfer', async ({ page }) => {
+  if (!password) throw new Error('Set AUTOSPHERE_DEMO_PASSWORD for the isolated browser demo.')
+  await signIn(page, 'owner@autosphere.test', password)
+  await expect(page.getByRole('heading', { name: 'Operations dashboard' })).toBeVisible()
+  await page.getByRole('link', { name: 'Branch transfers' }).click()
+  await page.getByRole('searchbox', { name: 'Find a vehicle by reference or model' }).fill('AS-V054')
+  const vehicleChoice = page.getByRole('combobox', { name: 'Vehicle', exact: true })
+  const option = vehicleChoice.getByRole('option', { name: /AS-V054/ })
+  await expect(option).toHaveCount(1)
+  const vehicleId = await option.getAttribute('value')
+  if (!vehicleId) throw new Error('The isolated demo is missing an eligible AS-V054 vehicle.')
+
+  const meta = await (await page.request.get('/api/v1/catalog/meta')).json()
+  const tomorrow = new Date(Date.now() + 86_400_000)
+  await vehicleChoice.selectOption(vehicleId)
+  const destinationChoice = page.getByRole('combobox', { name: 'Destination', exact: true })
+  const destination = await destinationChoice.getByRole('option').nth(1).textContent()
+  expect(destination).toBeTruthy()
+  await destinationChoice.selectOption({ index: 1 })
+  await page.getByLabel('Planned departure').fill(date(tomorrow, meta.utc_offset_seconds))
+  await page.getByLabel('Planned arrival').fill(date(new Date(tomorrow.getTime() + 3_600_000), meta.utc_offset_seconds))
+  await page.getByLabel(/Transfer cost/).fill('250')
+  await page.getByRole('button', { name: 'Schedule transfer' }).click()
+
+  const record = page.getByRole('article').filter({ hasText: 'AS-V054' }).filter({
+    has: page.getByRole('button', { name: 'Record departure', exact: true }),
+  })
+  await expect(record).toContainText(destination || '')
+  await record.getByRole('button', { name: 'Record departure', exact: true }).click()
+  const receiving = page.getByRole('article').filter({ hasText: 'AS-V054' }).filter({
+    has: page.getByRole('button', { name: 'Confirm arrival', exact: true }),
+  })
+  await receiving.getByLabel('Condition on arrival').fill('Checked at receiving branch. No damage.')
+  await receiving.getByRole('button', { name: 'Confirm arrival', exact: true }).click()
+  await expect(page.getByRole('article').filter({ hasText: 'Checked at receiving branch. No damage.' }).first()).toContainText('Arrived')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('ar')
+  await expect(page.getByRole('heading', { name: 'نقل المركبات بين الفروع' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  const width = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(width).toBeLessThanOrEqual(390)
+})
