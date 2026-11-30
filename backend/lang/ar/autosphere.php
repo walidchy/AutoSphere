@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'branch_pickup_closed' => 'اختر وقت استلام ضمن ساعات عمل هذا الفرع.',
+    'branch_return_closed' => 'اختر وقت إرجاع ضمن ساعات عمل هذا الفرع.',
+    'branch_hours_order' => 'اختر وقت إغلاق بعد وقت الفتح.',
+    'branch_hours_commitment' => 'ستتعارض هذه الساعات مع موعد استلام أو إرجاع لحجز قائم.',
     'update_subject' => 'تحديث حساب أوتوسفير',
     'open_account' => 'فتح حسابك',
     'updates' => [

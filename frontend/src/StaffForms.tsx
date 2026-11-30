@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
+import { BranchServiceFields, branchServiceValues } from './BranchDetails'
 import { DocumentPanel } from './DocumentPanel'
 import type { Booking, Branch, Category, Content, Page, Quote, RentalOption, User, Vehicle } from './types'
 import { ErrorBox, Field, Loading, money, nice, Paging, Select, Status } from './ui'
@@ -209,7 +210,8 @@ export function StaffSettings() {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const strings = Object.fromEntries(form)
-    if (section === 'branches') save.mutate({ ...strings, latitude: nullable(form, 'latitude'), longitude: nullable(form, 'longitude'), active: form.has('active') })
+    if (section === 'branches') save.mutate({ name: text(form, 'name'), city: text(form, 'city'), address: text(form, 'address'),
+      latitude: nullable(form, 'latitude'), longitude: nullable(form, 'longitude'), active: form.has('active'), ...branchServiceValues(form) })
     if (section === 'categories') save.mutate(strings)
     if (section === 'options') save.mutate({ ...strings, category_id: integer(form, 'category_id'), price: minor(form, 'price'), per_day: form.has('per_day'), active: form.has('active') })
     if (section === 'employees') save.mutate({ ...strings, branch_id: integer(form, 'branch_id'), ...(editing ? { active: form.has('active') } : {}) })
@@ -224,7 +226,7 @@ export function StaffSettings() {
     {result.isPending ? <Loading /> : <ErrorBox error={result.error} />}
     {config && <div className="operation-grid section-actions">
       <section className="surface"><h2>{nice(section)}</h2><div className="account-entries">
-        {config[section].map(item => <article key={item.id}><div><strong>{item.name}</strong>{'email' in item && <small>{item.email} · {nice(item.role)}{item.active ? '' : ' · Inactive'}</small>}</div>
+        {config[section].map(item => <article key={item.id}><div><strong>{item.name}</strong>{'role' in item && <small>{item.email} · {nice(item.role)}{item.active ? '' : ' · Inactive'}</small>}</div>
           {(!('role' in item) || item.role !== 'owner') && <button className="text-button" onClick={() => { setEditing(item.id); save.reset() }}>Edit</button>}</article>)}
       </div></section>
       <section className="surface"><div className="section-head"><h2>{editing ? 'Edit entry' : 'Add entry'}</h2>{editing && <button className="text-button" onClick={() => { setEditing(null); save.reset() }}>Add new</button>}</div>
@@ -233,6 +235,7 @@ export function StaffSettings() {
           {section === 'branches' && <>
             <Field label="City"><input name="city" defaultValue={branch?.city} required /></Field><Field label="Address"><input name="address" defaultValue={branch?.address} required /></Field>
             <div className="form-grid"><Field label="Latitude"><input type="number" step="any" name="latitude" defaultValue={branch?.latitude ?? ''} /></Field><Field label="Longitude"><input type="number" step="any" name="longitude" defaultValue={branch?.longitude ?? ''} /></Field></div>
+            <BranchServiceFields branch={branch} />
             <label className="check-line"><input type="checkbox" name="active" defaultChecked={branch?.active ?? true} />Active agency</label>
           </>}
           {section === 'options' && <>

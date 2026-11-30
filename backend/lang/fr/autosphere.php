@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'branch_pickup_closed' => 'Choisissez une heure de départ pendant les horaires de cette agence.',
+    'branch_return_closed' => 'Choisissez une heure de retour pendant les horaires de cette agence.',
+    'branch_hours_order' => 'Choisissez une heure de fermeture après l’ouverture.',
+    'branch_hours_commitment' => 'Ces horaires rendraient impossible le départ ou le retour d’une location existante.',
     'update_subject' => 'Mise à jour de votre compte AutoSphere',
     'open_account' => 'Ouvrir votre compte',
     'updates' => [

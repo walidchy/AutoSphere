@@ -252,6 +252,10 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 .transfer-schedule {margin-block-start:.8rem}
 .transfer-schedule>.button {justify-self:start}
 .transfer-history {margin-block-start:1.3rem}
+.branch-schedule {min-width:0;border:1px solid var(--line);border-radius:var(--radius);padding:.75rem}
+.branch-schedule legend {padding-inline:.35rem}
+.branch-instructions {white-space:pre-line;overflow-wrap:anywhere}
+.branch-hours {margin-block-start:.55rem}
 .transfer-register>article {align-items:start;flex-wrap:wrap}
 .transfer-register>article>:first-child {flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
 .transfer-register>article>.stack {align-items:start;max-width:100%}

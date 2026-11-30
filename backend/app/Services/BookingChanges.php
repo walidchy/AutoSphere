@@ -11,7 +11,7 @@ final class BookingChanges
 {
     public function __construct(private Availability $availability, private Pricing $pricing, private Finance $finance) {}
 
-    public function quote(Booking $booking, Vehicle $vehicle, RentalDates $dates): array
+    public function quote(Booking $booking, Vehicle $vehicle, RentalDates $dates, bool $lock = false): array
     {
         $active = in_array($booking->status, Availability::OUT, true);
         abort_unless($active || in_array($booking->status, ['confirmed', 'ready_for_pickup'], true), 409, 'This reservation cannot be changed.');
@@ -24,6 +24,7 @@ final class BookingChanges
             abort_if($dates->start->eq($booking->starts_at) && $dates->end->eq($booking->ends_at), 422, 'Choose different pickup or return times.');
         }
         abort_unless($booking->price_snapshot['currency'] === config('autosphere.currency'), 409, 'This booking uses a different currency.');
+        BranchAppointments::ensure($booking->branch_id, $booking->return_branch_id, $dates, lock: $lock, checkPickup: !$active);
         abort_if($this->availability->conflicts($vehicle, $dates, $booking->id, $booking->return_branch_id), 409, 'The proposed times conflict with another commitment.');
 
         $price = $this->pricing->quote($vehicle, $dates, array_column($booking->price_snapshot['options'], 'id'));
@@ -53,7 +54,7 @@ final class BookingChanges
                     409, 'A different change request is already awaiting review.');
                 return $current;
             }
-            $price = $this->quote($booking, $vehicle, $dates);
+            $price = $this->quote($booking, $vehicle, $dates, lock: true);
             abort_unless((int) $data['expected_total'] === $price['total'], 409, 'Review a new quote before submitting.');
             $id = DB::table('booking_changes')->insertGetId([
                 'booking_id' => $booking->id, 'requested_by' => $actor->id, 'starts_at' => $dates->start, 'ends_at' => $dates->end,
@@ -81,7 +82,7 @@ final class BookingChanges
                 $this->availability->expire($vehicle);
                 $dates = new RentalDates(\Carbon\CarbonImmutable::parse($change->starts_at), \Carbon\CarbonImmutable::parse($change->ends_at));
                 $proposal = json_decode($change->proposal, true, flags: JSON_THROW_ON_ERROR);
-                $price = $this->quote($booking, $vehicle, $dates);
+                $price = $this->quote($booking, $vehicle, $dates, lock: true);
                 abort_unless($price === $proposal, 409, 'The proposed price or conditions changed. Request a new quote.');
                 $matched = DB::table('allocations')->where('booking_id', $booking->id)->where('kind', 'rental')->update([
                     'starts_at' => $dates->start->utc(), 'ends_at' => $dates->end->utc()->addMinutes($vehicle->buffer_minutes), 'updated_at' => now(),

@@ -1,5 +1,11 @@
 export type User = { id: number; name: string; email: string; role: string; branch_id: number | null; active: boolean; phone?: string | null; locale: 'en' | 'fr' | 'ar'; email_updates: boolean; email_verified_at: string | null }
-export type Branch = { id: number; name: string; city: string; address: string; latitude: string | null; longitude: string | null; active: boolean }
+export const branchDays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
+export type BranchDay = typeof branchDays[number]
+export type Branch = {
+  id: number; name: string; city: string; address: string; latitude: string | null; longitude: string | null; active: boolean
+  phone: string | null; email: string | null; pickup_instructions: string | null; return_instructions: string | null
+  opening_hours: Record<BranchDay, { opens: string; closes: string } | null> | null; closed_dates: string[] | null
+}
 export type Category = { id: number; name: string; slug: string }
 export type Content = { title: string; subtitle: string; collection_heading: string; story_heading: string; story_body: string }
 export type Meta = { branches: Branch[]; categories: Category[]; brands: string[]; demo: boolean; currency: string; timezone: string; business_date: string; terms: string; homepage: Partial<Content>; verify_email: boolean; email_delivery: boolean }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Booking;
+use App\Models\Branch;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\RentalDates;
@@ -137,6 +138,49 @@ class RentalWorkflowTest extends TestCase
             ->assertJsonPath('total', 40000);
         $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', [...$short, 'expected_total' => 10000])
             ->assertCreated()->assertJsonPath('price_snapshot.hours', 2);
+    }
+
+    public function test_branch_hours_and_holidays_are_enforced_by_search_and_booking(): void
+    {
+        $origin = $this->vehicle->branch_id;
+        $destination = $this->otherBranchAgent->branch_id;
+        $hours = array_fill_keys(Branch::DAYS, ['opens' => '08:00', 'closes' => '17:00']);
+        $hours['sunday'] = null;
+        $agency = [
+            'name' => 'Main', 'city' => 'Casablanca', 'address' => 'Test address', 'active' => true,
+            'phone' => '+212 520 000 000', 'email' => 'branch@example.test', 'pickup_instructions' => 'Counter by the entrance.',
+            'opening_hours' => $hours, 'closed_dates' => [],
+        ];
+        $path = '/api/v1/staff/branches/';
+        $invalid = [...$hours, 'monday' => ['opens' => '17:00', 'closes' => '08:00']];
+        $this->actingAs($this->customer)->postJson($path.$origin, $agency)->assertForbidden();
+        $this->actingAs($this->owner)->postJson($path.$origin, [...$agency, 'opening_hours' => $invalid])
+            ->assertUnprocessable()->assertJsonValidationErrors('opening_hours.monday.closes');
+        $this->postJson($path.$origin, $agency)->assertOk()->assertJsonPath('opening_hours.sunday', null);
+        $this->postJson($path.$destination, [...$agency, 'name' => 'Other', 'city' => 'Tangier', 'closed_dates' => ['2027-02-10']])->assertOk();
+        $this->getJson('/api/v1/catalog/meta')->assertJsonPath('branches.0.pickup_instructions', 'Counter by the entrance.');
+
+        $closedPickup = $this->rental('+1 day', '+2 days', ['starts_at' => '2027-02-09T17:00']);
+        $this->postJson('/api/v1/catalog/quote', $closedPickup, ['Accept-Language' => 'fr'])
+            ->assertUnprocessable()->assertJsonPath('errors.starts_at.0', 'Choisissez une heure de départ pendant les horaires de cette agence.');
+        $this->getJson('/api/v1/catalog?'.http_build_query([
+            'branch' => $origin, 'starts_at' => $closedPickup['starts_at'], 'ends_at' => $closedPickup['ends_at'],
+        ]))->assertOk()->assertJsonPath('total', 0);
+
+        $holiday = $this->rental('+1 day', '+2 days', ['return_branch_id' => $destination]);
+        $this->postJson('/api/v1/catalog/quote', $holiday)->assertUnprocessable()->assertJsonValidationErrors('ends_at');
+        $this->getJson('/api/v1/catalog?'.http_build_query([
+            'return_branch' => $destination, 'starts_at' => $holiday['starts_at'], 'ends_at' => $holiday['ends_at'],
+        ]))->assertUnprocessable()->assertJsonValidationErrors('ends_at');
+        $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $holiday)->assertUnprocessable()->assertJsonValidationErrors('ends_at');
+
+        $regular = $this->rental('+3 days', '+4 days', ['return_branch_id' => $destination]);
+        $id = $this->postJson('/api/v1/customer/bookings', $regular)->assertCreated()->json('id');
+        $this->actingAs($this->owner)->postJson($path.$destination, [...$agency, 'closed_dates' => ['2027-02-12']])->assertConflict();
+        $this->postJson('/api/v1/staff/bookings/'.$id.'/transition', ['status' => 'confirmed'])->assertOk();
+        $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings/'.$id.'/changes/quote', [
+            'starts_at' => $regular['starts_at'], 'ends_at' => '2027-02-12T18:00',
+        ])->assertUnprocessable()->assertJsonValidationErrors('ends_at');
     }
 
     public function test_staff_can_complete_handover_return_and_invoice_with_separate_deposit(): void

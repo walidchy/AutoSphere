@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui'
 import { CalendarDays, CarFront, Check, Fuel, Gauge, MapPin, Maximize, Users, X } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
+import { BranchServiceDetails } from './BranchDetails'
 import { useCommerceCopy } from './commerceCopy'
 import { useLocale } from './locale'
 import { PublishedReviews } from './Content'
@@ -82,6 +83,7 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
     {step === 2 && estimate.data && <form className="stack" onSubmit={event => { event.preventDefault(); booking.mutate() }}>
       <QuoteSummary quote={estimate.data} />
       <p className="muted">{starts.replace('T', ' ')} to {ends.replace('T', ' ')}. Return to {destination?.name || returnBranch}.</p>
+      {destination?.return_instructions && <p className="branch-instructions"><strong>{t.dropoff}</strong><br />{destination.return_instructions}</p>}
       {user?.role === 'customer' ? <>
         <Field label={label('phone')}><input type="tel" value={phone} onChange={event => setPhone(event.target.value)} minLength={7} maxLength={32} placeholder="+212…" required /></Field>
         <Field label={label('paymentPreference')}><Select value={method} onChange={event => setMethod(event.target.value)}><option value="at_agency">{label('agency')}</option><option value="bank_transfer">{label('bank')}</option></Select></Field>
@@ -130,6 +132,7 @@ function PurchaseForm({ vehicle, meta }: { vehicle: Vehicle; meta?: Meta }) {
 }
 
 export function VehicleDetail() {
+  const { t } = useLocale()
   const { slug } = useParams()
   const [params, setParams] = useSearchParams()
   const { data: meta } = useMeta()
@@ -174,7 +177,7 @@ export function VehicleDetail() {
           <p className="muted">Upcoming blocked periods shown in {meta?.timezone || 'Africa/Casablanca'}. Use the date form to verify a rental.</p>
           {detail.data.busy.length ? <ul className="busy-list">{detail.data.busy.slice(0, 8).map(item => <li key={item.starts_at}>{dateLabel(item.starts_at, meta?.timezone)} – {dateLabel(item.ends_at, meta?.timezone)}</li>)}</ul> : <p>No upcoming blocks to display.</p>}
         </section>}
-        {branch && <section className="surface"><h2>Pickup branch</h2><p>{branch.name} · {branch.address}</p></section>}
+        {branch && <section className="surface"><h2>{t.pickup}</h2><p>{branch.name} · {branch.address}</p><BranchServiceDetails branch={branch} /></section>}
         <PublishedReviews vehicle={vehicle.slug} />
       </div>
       <aside className="detail-sidebar">
