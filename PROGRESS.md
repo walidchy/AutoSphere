@@ -11,8 +11,8 @@ The AutoSphere repository is isolated from the parent Desktop repository. The co
 | Sales | Inquiry tracking, appointments, sale commitment checks, revisioned quotations, purchase deposits, balance and refund recording, full-payment closeout, and scoped receipts |
 | Operations | Fleet management, availability timelines, timed branch transfers, branch contact and instructions, weekly hours and holiday closures, private documents, customer and employee administration, expenses, scoped support replies, finance, homepage publishing, localized guides, FAQ entries, and review moderation |
 | Accounts | Scoped inbox, language preferences, password recovery, signed email verification, pickup reminders, and queued email delivery configuration |
-| Staff access | Account editing and deactivation, session revocation, and owner-only audit search |
-| Verification | 27 PHP tests with 369 assertions, 3 frontend unit tests, and six browser journeys including one-way reservation, localized publishing, staff deactivation, a branch transfer, and holiday scheduling |
+| Staff access | Account editing and deactivation, session revocation, owner-only audit search, and a keyboard-accessible search palette with branch and role scopes |
+| Verification | 29 PHP tests with 391 assertions, 3 frontend unit tests, and seven browser journeys including one-way reservation, localized publishing, staff deactivation, a branch transfer, holiday scheduling, and keyboard search |
 | Release preparation | Local startup and deployment notes, security scope, API reference, photo credits, and checked-in CI definitions |
 
 See [FINAL_REPORT.md](docs/FINAL_REPORT.md) for scope, captured evidence, and remaining release work.

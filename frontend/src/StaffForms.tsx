@@ -88,24 +88,33 @@ function VehicleOperations({ vehicle, done }: { vehicle: Vehicle; done: () => vo
 }
 
 export function StaffFleet() {
-  const [page, setPage] = useState(1)
-  const [edit, setEdit] = useState<Vehicle | 'new' | null>(null)
+  const [params, setParams] = useSearchParams()
+  const vehicleId = params.get('vehicle')
+  const create = params.get('create') === '1'
+  const [current, setPage] = useState(1)
+  const page = vehicleId ? 1 : current
+  const [editing, setEdit] = useState<Vehicle | null>(null)
   const [operation, setOperation] = useState<Vehicle | null>(null)
   const { data: meta } = useMeta()
-  const fleet = useQuery({ queryKey: ['staff', 'fleet', page], queryFn: () => api<Page<Vehicle>>('/staff/vehicles?page=' + page) })
+  const fleet = useQuery({ queryKey: ['staff', 'fleet', page, vehicleId], queryFn: () =>
+    api<Page<Vehicle>>('/staff/vehicles?' + new URLSearchParams(vehicleId ? { vehicle: vehicleId } : { page: String(page) })) })
+  const edit = editing && (!vehicleId || String(editing.id) === vehicleId) ? editing : null
+  const commitment = operation && (!vehicleId || String(operation.id) === vehicleId) ? operation : null
   return <div className="stack">
     <div className="page-heading section-head"><div><h1>Fleet inventory</h1><p>Manage vehicles, listings, and fleet commitments.</p></div>
-      <button className="button primary" onClick={() => { setEdit('new'); setOperation(null) }}>Add vehicle</button></div>
-    {edit && <VehicleEditor key={edit === 'new' ? 'new' : edit.id} vehicle={edit === 'new' ? undefined : edit} done={() => setEdit(null)} />}
-    {edit && edit !== 'new' && <DocumentPanel key={edit.id} subject="vehicles" id={edit.id} staff />}
-    {operation && <VehicleOperations key={operation.id} vehicle={operation} done={() => setOperation(null)} />}
+      <button className="button primary" onClick={() => { setEdit(null); setOperation(null); setParams({ create: '1' }) }}>Add vehicle</button></div>
+    {vehicleId && <Link className="text-button" to="/staff/fleet">Show all vehicles</Link>}
+    {create && <VehicleEditor key="new" done={() => setParams({})} />}
+    {!create && edit && <VehicleEditor key={edit.id} vehicle={edit} done={() => setEdit(null)} />}
+    {!create && edit && <DocumentPanel key={edit.id} subject="vehicles" id={edit.id} staff />}
+    {!create && commitment && <VehicleOperations key={commitment.id} vehicle={commitment} done={() => setOperation(null)} />}
     {fleet.isPending ? <Loading /> : <ErrorBox error={fleet.error} />}
     {fleet.data && (fleet.data.data.length ? <div className="table-scroll"><table><thead><tr><th>Vehicle</th><th>Branch</th><th>Status</th><th>Rental</th><th>Actions</th></tr></thead>
       <tbody>{fleet.data.data.map(vehicle => <tr key={vehicle.id}><td><strong>{vehicle.brand} {vehicle.model}</strong><small className="table-sub">{vehicle.reference} · {vehicle.published ? 'Published' : 'Private'}</small></td>
         <td>{meta?.branches.find(branch => branch.id === vehicle.branch_id)?.city || vehicle.branch_id}</td><td><Status value={vehicle.status} /></td>
         <td>{vehicle.daily_rate ? money(vehicle.daily_rate, meta?.currency) + ' / day' : '—'}</td><td><div className="row-actions">
-          <button className="text-button" onClick={() => { setEdit(vehicle); setOperation(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Edit</button>
-          <button className="text-button" onClick={() => { setOperation(vehicle); setEdit(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Availability</button></div></td></tr>)}</tbody></table></div> : <div className="empty">No vehicles in this view.</div>)}
+          <button className="text-button" onClick={() => { if (create) setParams({}); setEdit(vehicle); setOperation(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Edit</button>
+          <button className="text-button" onClick={() => { if (create) setParams({}); setOperation(vehicle); setEdit(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Availability</button></div></td></tr>)}</tbody></table></div> : <div className="empty">No vehicles in this view.</div>)}
     {fleet.data && <Paging current={page} last={fleet.data.last_page} go={setPage} />}
   </div>
 }
@@ -193,11 +202,13 @@ export function StaffSite() {
 }
 
 type Config = { branches: Branch[]; categories: Category[]; options: RentalOption[]; employees: User[]; roles: string[] }
-type Section = 'branches' | 'categories' | 'options' | 'employees'
+const settingsSections = ['branches', 'categories', 'options', 'employees'] as const
+type Section = typeof settingsSections[number]
 
 export function StaffSettings() {
-  const [section, setSection] = useState<Section>('branches')
-  const [editing, setEditing] = useState<number | null>(null)
+  const [params, setParams] = useSearchParams()
+  const section = settingsSections.find(item => item === params.get('section')) || 'branches'
+  const editing = Number(params.get('entry')) || null
   const client = useQueryClient()
   const result = useQuery({ queryKey: ['staff', 'configuration'], queryFn: () => api<Config>('/staff/configuration') })
   const save = useMutation({
@@ -206,6 +217,10 @@ export function StaffSettings() {
     }),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ['staff', 'configuration'] }); void client.invalidateQueries({ queryKey: ['meta'] }) },
   })
+  function selectEntry(target: Section, entry?: number) {
+    setParams({ section: target, ...(entry ? { entry: String(entry) } : {}) })
+    save.reset()
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -222,14 +237,14 @@ export function StaffSettings() {
   const option = config?.options.find(item => item.id === editing)
   const employee = config?.employees.find(item => item.id === editing)
   return <><div className="page-heading"><h1>Business settings</h1><p>Configure branches, listing categories, rental extras, and staff access.</p></div>
-    <div className="segmented">{(['branches', 'categories', 'options', 'employees'] as const).map(item => <button className={section === item ? 'selected' : ''} aria-pressed={section === item} key={item} onClick={() => { setSection(item); setEditing(null); save.reset() }}>{nice(item)}</button>)}</div>
+    <div className="segmented">{settingsSections.map(item => <button className={section === item ? 'selected' : ''} aria-pressed={section === item} key={item} onClick={() => selectEntry(item)}>{nice(item)}</button>)}</div>
     {result.isPending ? <Loading /> : <ErrorBox error={result.error} />}
     {config && <div className="operation-grid section-actions">
       <section className="surface"><h2>{nice(section)}</h2><div className="account-entries">
         {config[section].map(item => <article key={item.id}><div><strong>{item.name}</strong>{'role' in item && <small>{item.email} · {nice(item.role)}{item.active ? '' : ' · Inactive'}</small>}</div>
-          {(!('role' in item) || item.role !== 'owner') && <button className="text-button" onClick={() => { setEditing(item.id); save.reset() }}>Edit</button>}</article>)}
+          {(!('role' in item) || item.role !== 'owner') && <button className="text-button" onClick={() => selectEntry(section, item.id)}>Edit</button>}</article>)}
       </div></section>
-      <section className="surface"><div className="section-head"><h2>{editing ? 'Edit entry' : 'Add entry'}</h2>{editing && <button className="text-button" onClick={() => { setEditing(null); save.reset() }}>Add new</button>}</div>
+      <section className="surface"><div className="section-head"><h2>{editing ? 'Edit entry' : 'Add entry'}</h2>{editing && <button className="text-button" onClick={() => selectEntry(section)}>Add new</button>}</div>
         <form className="stack" key={section + editing + (save.isSuccess ? String(save.submittedAt) : '')} onSubmit={submit}>
           <Field label="Name"><input name="name" maxLength={100} defaultValue={branch?.name || category?.name || option?.name || employee?.name || ''} required /></Field>
           {section === 'branches' && <>

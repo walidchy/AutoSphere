@@ -31,6 +31,9 @@ class SalesController extends Controller
         if ($request->is('api/v1/staff/*')) {
             Access::roles($request->user(), ['branch_manager', 'sales_agent', 'accountant']);
             Access::scope($query, $request->user(), 'sales.branch_id');
+            if ($id = $request->validate(['inquiry' => 'sometimes|integer|min:1'])['inquiry'] ?? null) {
+                $query->where('sales.id', $id);
+            }
         } else {
             $query->where('sales.user_id', $request->user()->id);
         }

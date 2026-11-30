@@ -19,7 +19,8 @@ class FleetController extends Controller
     {
         $actor = $request->user();
         Access::roles($actor, ['fleet_manager', 'branch_manager']);
-        return Access::scope(Vehicle::query(), $actor)->orderBy('id')->paginate(30);
+        $id = $request->validate(['vehicle' => 'sometimes|integer|min:1'])['vehicle'] ?? null;
+        return Access::scope(Vehicle::query(), $actor)->when($id, fn ($query) => $query->whereKey($id))->orderBy('id')->paginate(30);
     }
 
     public function save(Request $request, ?Vehicle $vehicle = null)
@@ -93,6 +94,7 @@ class FleetController extends Controller
         $data = $request->validate([
             'day' => 'sometimes|date_format:Y-m-d', 'days' => 'sometimes|in:1,7,30',
             'branch' => 'sometimes|integer|min:1', 'category' => 'sometimes|integer|min:1',
+            'allocation' => 'sometimes|integer|min:1',
         ]);
         if (isset($data['branch'])) {
             Access::branch($actor, (int) $data['branch']);
@@ -117,8 +119,12 @@ class FleetController extends Controller
         $query = DB::table('allocations')->join('vehicles', 'vehicles.id', '=', 'allocations.vehicle_id')
             ->select('allocations.id', 'allocations.kind', 'allocations.starts_at', 'allocations.ends_at', 'allocations.label',
                 'vehicles.brand', 'vehicles.model', 'vehicles.reference', 'vehicles.branch_id')
-            ->where('allocations.ends_at', '>', $from)->where('allocations.starts_at', '<', $to)
             ->where(fn ($query) => $query->whereNull('allocations.expires_at')->orWhere('allocations.expires_at', '>', now()));
+        if (isset($data['allocation'])) {
+            $query->where('allocations.id', $data['allocation']);
+        } else {
+            $query->where('allocations.ends_at', '>', $from)->where('allocations.starts_at', '<', $to);
+        }
         foreach (['branch' => 'vehicles.branch_id', 'category' => 'vehicles.category_id'] as $filter => $column) {
             if (isset($data[$filter])) {
                 $query->where($column, $data[$filter]);

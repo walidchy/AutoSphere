@@ -17,6 +17,19 @@ class AccountSecurityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_cors_preflight_only_grants_configured_origins(): void
+    {
+        config(['cors.allowed_origins' => ['https://portal.example.test', 'https://staff.example.test']]);
+        $request = ['Access-Control-Request-Method' => 'POST',
+            'Access-Control-Request-Headers' => 'Accept-Language, Content-Type, X-XSRF-TOKEN'];
+        $this->options('/api/v1/customer/bookings', [], $request + ['Origin' => 'https://portal.example.test'])
+            ->assertNoContent()
+            ->assertHeader('Access-Control-Allow-Origin', 'https://portal.example.test')
+            ->assertHeader('Access-Control-Allow-Credentials', 'true');
+        $this->options('/api/v1/customer/bookings', [], $request + ['Origin' => 'https://unrelated.example.test'])
+            ->assertHeaderMissing('Access-Control-Allow-Origin');
+    }
+
     public function test_notification_read_is_owned_by_the_recipient(): void
     {
         $recipient = User::factory()->create();

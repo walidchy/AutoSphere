@@ -239,6 +239,16 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 .workspace-sidebar nav svg {flex:none}
 .workspace-content {min-width:0}
 .workspace-content h1 {font-size:clamp(2rem,4.5vw,3.55rem)}
+.staff-search-toolbar {display:flex;justify-content:flex-end;margin-block-end:.85rem}
+.staff-search-trigger kbd {padding:.14rem .34rem;border:1px solid var(--line);border-radius:.3rem;font-size:.74rem;direction:ltr}
+.staff-search-dialog {position:fixed;inset-block-start:clamp(1rem,12vh,7rem);inset-inline:0;margin-inline:auto;width:min(36rem,calc(100% - 2rem));max-height:calc(100dvh - 2rem);z-index:20;grid-template-rows:auto auto minmax(0,1fr)}
+.staff-search-dialog>.section-head {margin:0}
+.staff-search-title {font-size:1.3rem}
+.staff-search-results {overflow-y:auto;max-height:min(48vh,28rem)}
+.staff-search-group {display:grid;margin-block:.55rem;gap:.2rem}
+.staff-search-group>strong {padding:.24rem .5rem;color:var(--muted);font-size:.78rem}
+.staff-search-group>button {border:0;border-radius:.35rem;background:transparent;color:var(--ink);padding:.56rem .5rem;text-align:start;overflow-wrap:anywhere}
+.staff-search-group>button[aria-selected="true"],.staff-search-group>button:hover {background:var(--shade);color:var(--green)}
 .metric-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.65rem}
 .metric {padding:.8rem 1rem;display:grid;gap:.3rem;border:1px solid var(--line);background:var(--surface);border-radius:9px}
 .metric span {color:var(--muted);font-size:.86rem}

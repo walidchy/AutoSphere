@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Users } from 'lucide-react'
-import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { roles, SignOut } from './Account'
 import { api, useMeta, useSession } from './api'
 import { useLocale } from './locale'
 import { SalesQuotations } from './SalesQuotations'
 import { SalePayments } from './SalePayments'
+import { StaffSearch } from './StaffSearch'
 import type { CalendarEntry, Lead, Page, User } from './types'
 import { dateLabel, ErrorBox, Field, Loading, nice, Paging, Select, Status } from './ui'
 
@@ -31,13 +32,20 @@ export function StaffShell() {
   if (error) return <main className="wrap page-standard"><ErrorBox error={error} /></main>
   if (!user) return <Navigate to={'/sign-in?next=' + encodeURIComponent(location.pathname + location.search)} replace />
   if (user.role === 'customer') return <Navigate to="/account" replace />
+  const links = navigation.filter(([, , , access]) => !access || access.includes(user.role)).map(([label, path, icon]) => ({
+    label: path === '/staff/transfers' ? { en: label, fr: 'Transferts entre agences', ar: 'نقل المركبات بين الفروع' }[locale] : label,
+    path,
+    icon,
+  }))
   return <main className="workspace staff-workspace wrap">
     <aside className="workspace-sidebar"><div className="workspace-title"><strong>Operations</strong><small>{nice(user.role)}</small></div>
-      <nav aria-label="Business navigation">{navigation.filter(([, , , access]) => !access || access.includes(user.role)).map(([label, path, Icon]) =>
-        <NavLink end={path === '/staff'} to={path} key={path}><Icon size={18} />{path === '/staff/transfers'
-          ? { en: label, fr: 'Transferts entre agences', ar: 'نقل المركبات بين الفروع' }[locale] : label}</NavLink>)}</nav><SignOut />
+      <nav aria-label="Business navigation">{links.map(({ label, path, icon: Icon }) =>
+        <NavLink end={path === '/staff'} to={path} key={path}><Icon size={18} />{label}</NavLink>)}</nav><SignOut />
     </aside>
-    <div className="workspace-content"><Outlet /></div>
+    <div className="workspace-content">
+      <div className="staff-search-toolbar"><StaffSearch key={user.id} pages={links} fleet={roles.fleet.includes(user.role)} rental={roles.rental.includes(user.role)} /></div>
+      <Outlet />
+    </div>
   </main>
 }
 
@@ -71,13 +79,16 @@ export function StaffDashboard() {
 export function StaffCalendar() {
   const { data: meta } = useMeta()
   const { data: user } = useSession()
-  const [page, setPage] = useState(1)
+  const [params] = useSearchParams()
+  const allocation = params.get('allocation')
+  const [current, setPage] = useState(1)
+  const page = allocation ? 1 : current
   const [days, setDays] = useState('')
   const [day, setDay] = useState('')
   const [branch, setBranch] = useState('')
   const [category, setCategory] = useState('')
   const client = useQueryClient()
-  const filters = new URLSearchParams({ page: String(page), ...(days ? { days } : {}), ...(day && days ? { day } : {}),
+  const filters = new URLSearchParams(allocation ? { allocation } : { page: String(page), ...(days ? { days } : {}), ...(day && days ? { day } : {}),
     ...(branch ? { branch } : {}), ...(category ? { category } : {}) })
   const data = useQuery({
     queryKey: ['staff', 'calendar', filters.toString()],
@@ -85,7 +96,7 @@ export function StaffCalendar() {
   })
   const removal = useMutation({ mutationFn: (id: number) => api('/staff/blocks/' + id, { method: 'DELETE' }), onSuccess: () => { void client.invalidateQueries({ queryKey: ['staff', 'calendar'] }) } })
   return <><div className="page-heading"><h1>Availability calendar</h1><p>Upcoming reservations, holds, and fleet blocks.</p></div>
-    <div className="inline-form">
+    {allocation ? <Link className="text-button" to="/staff/calendar">Show all commitments</Link> : <div className="inline-form">
       <Field label="Calendar view"><Select value={days} onChange={event => { setPage(1); setDays(event.target.value) }}>
         <option value="">Upcoming list</option><option value="1">Day timeline</option><option value="7">Week timeline</option><option value="30">30-day timeline</option>
       </Select></Field>
@@ -94,7 +105,7 @@ export function StaffCalendar() {
         {meta?.branches.map(item => <option value={item.id} key={item.id}>{item.city}</option>)}</Select></Field>}
       <Field label="Category"><Select value={category} onChange={event => { setPage(1); setCategory(event.target.value) }}><option value="">All categories</option>
         {meta?.categories.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
-    </div>
+    </div>}
     {data.isPending ? <Loading /> : <ErrorBox error={data.error} />}<ErrorBox error={removal.error} />
     {data.data?.range && !!data.data.data.length && <FleetTimeline commitments={data.data.data} range={data.data.range} timezone={meta?.timezone} />}
     {data.data?.data.length ? <div className="table-scroll"><table><thead><tr><th>Vehicle</th><th>Commitment</th><th>Starts</th><th>Ends</th><th>Branch</th><th>Action</th></tr></thead>
@@ -174,9 +185,14 @@ function SalesLead({ lead, role }: { lead: Lead; role?: string }) {
 
 export function StaffSales() {
   const { data: user } = useSession()
-  const [page, setPage] = useState(1)
-  const result = useQuery({ queryKey: ['staff', 'sales', page], queryFn: () => api<Page<Lead>>('/staff/sales?page=' + page) })
+  const [params] = useSearchParams()
+  const inquiry = params.get('inquiry')
+  const [current, setPage] = useState(1)
+  const page = inquiry ? 1 : current
+  const result = useQuery({ queryKey: ['staff', 'sales', page, inquiry], queryFn: () =>
+    api<Page<Lead>>('/staff/sales?' + new URLSearchParams(inquiry ? { inquiry } : { page: String(page) })) })
   return <><div className="page-heading"><h1>Sales pipeline</h1><p>Manage purchase inquiries, appointments, and vehicle commitments.</p></div>
+    {inquiry && <Link className="text-button" to="/staff/sales">Show all inquiries</Link>}
     {result.isPending ? <Loading /> : <ErrorBox error={result.error} />}
     <div className="operation-grid">{result.data?.data.map(lead => <SalesLead key={lead.id + lead.status} lead={lead} role={user?.role} />)}</div>
     {result.data && <Paging current={page} last={result.data.last_page} go={setPage} />}
@@ -186,11 +202,16 @@ export function StaffSales() {
 
 export function StaffCustomers() {
   const { data: user } = useSession()
+  const [params, setParams] = useSearchParams()
+  const customer = params.get('customer')
   const [q, setQ] = useState('')
-  const [page, setPage] = useState(1)
-  const people = useQuery({ queryKey: ['staff', 'customers', q, page], queryFn: () => api<Page<User>>('/staff/customers?' + new URLSearchParams({ ...(q ? { q } : {}), page: String(page) })) })
+  const [current, setPage] = useState(1)
+  const page = customer ? 1 : current
+  const people = useQuery({ queryKey: ['staff', 'customers', q, page, customer], queryFn: () =>
+    api<Page<User>>('/staff/customers?' + new URLSearchParams(customer ? { customer } : { ...(q ? { q } : {}), page: String(page) })) })
   return <><div className="page-heading"><h1>Customer directory</h1><p>Find customers associated with your branch.</p></div>
-    <form className="inline-form" onSubmit={event => { event.preventDefault(); setPage(1); setQ(String(new FormData(event.currentTarget).get('q')).trim()) }}>
+    {customer && <Link className="text-button" to="/staff/customers">Show all customers</Link>}
+    <form className="inline-form" onSubmit={event => { event.preventDefault(); setParams({}); setPage(1); setQ(String(new FormData(event.currentTarget).get('q')).trim()) }}>
       <Field label="Name or full email"><input name="q" maxLength={100} /></Field><button className="button primary">Search customers</button></form>
     {people.isPending ? <Loading /> : <ErrorBox error={people.error} />}
     <div className="account-entries">{people.data?.data.map(person => <article key={person.id}><div><strong>{person.name}</strong><small>{person.email}</small></div>
