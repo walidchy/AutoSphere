@@ -19,6 +19,7 @@ use App\Http\Controllers\SalePaymentController;
 use App\Http\Controllers\SalesController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SupportController;
+use App\Http\Controllers\VehicleTransfersController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -115,6 +116,10 @@ Route::prefix('v1')->group(function () {
             Route::post('vehicles/{vehicle}/blocks', [FleetController::class, 'block']);
             Route::delete('blocks/{allocation}', [FleetController::class, 'unblock'])->whereNumber('allocation');
             Route::get('calendar', [FleetController::class, 'calendar']);
+            Route::get('transfers', [VehicleTransfersController::class, 'index']);
+            Route::get('transfers/vehicles', [VehicleTransfersController::class, 'vehicles']);
+            Route::post('transfers', [VehicleTransfersController::class, 'store']);
+            Route::post('transfers/{transfer}/transition', [VehicleTransfersController::class, 'transition'])->whereNumber('transfer');
             Route::get('bookings', [BookingController::class, 'index']);
             Route::post('bookings', [BookingController::class, 'create']);
             Route::get('bookings/{booking}', [BookingController::class, 'show']);

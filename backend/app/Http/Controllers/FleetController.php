@@ -8,6 +8,7 @@ use App\Services\Access;
 use App\Services\Audit;
 use App\Services\Availability;
 use App\Services\RentalDates;
+use App\Services\VehicleTransfers;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,9 +46,10 @@ class FleetController extends Controller
             if ($vehicle?->exists) {
                 $vehicle = Vehicle::lockForUpdate()->findOrFail($vehicle->id);
                 Access::branch($actor, $vehicle->branch_id);
-                abort_if(in_array($vehicle->status, ['sold', 'sale_reserved', 'rented', 'inspection', 'archived'], true),
+                abort_if(in_array($vehicle->status, ['sold', 'sale_reserved', 'rented', 'inspection', 'archived', 'in_transit'], true),
                     409, 'Complete the active vehicle workflow before changing inventory details.');
                 if ($vehicle->branch_id !== (int) $data['branch_id']) {
+                    abort_if(VehicleTransfers::open()->where('vehicle_id', $vehicle->id)->exists(), 409, 'Complete or cancel this vehicle’s branch transfer first.');
                     abort_if(DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('ends_at', '>', now())->exists(),
                         409, 'Resolve future vehicle commitments before changing branches.');
                 }
@@ -71,8 +73,9 @@ class FleetController extends Controller
         return DB::transaction(function () use ($actor, $vehicle, $status) {
             $vehicle = Vehicle::lockForUpdate()->findOrFail($vehicle->id);
             Access::branch($actor, $vehicle->branch_id);
-            abort_if(in_array($vehicle->status, ['rented', 'inspection', 'sold', 'sale_reserved'], true), 409, 'Complete the active vehicle workflow first.');
+            abort_if(in_array($vehicle->status, ['rented', 'inspection', 'sold', 'sale_reserved', 'in_transit'], true), 409, 'Complete the active vehicle workflow first.');
             if (in_array($status, ['maintenance', 'archived'], true)) {
+                abort_if(VehicleTransfers::open()->where('vehicle_id', $vehicle->id)->exists(), 409, 'Complete or cancel this vehicle’s branch transfer first.');
                 abort_if(DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('ends_at', '>', now())
                     ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->exists(),
                     409, 'Resolve future vehicle commitments first.');
@@ -137,7 +140,7 @@ class FleetController extends Controller
         return DB::transaction(function () use ($actor, $data, $dates, $vehicle, $availability) {
             $vehicle = Vehicle::lockForUpdate()->findOrFail($vehicle->id);
             Access::branch($actor, $vehicle->branch_id);
-            abort_if(in_array($vehicle->status, ['archived', 'sold', 'sale_reserved'], true), 409);
+            abort_if(in_array($vehicle->status, ['archived', 'sold', 'sale_reserved', 'in_transit'], true), 409);
             $availability->expire($vehicle);
             $availability->ensure($vehicle, $dates);
             $id = DB::table('allocations')->insertGetId([

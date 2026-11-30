@@ -220,8 +220,8 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 .quote-summary dd {text-align:end}
 .busy-list {display:grid;gap:.5rem;padding-inline-start:1rem;list-style:disc;color:var(--muted)}
 .status {display:inline-flex;align-items:center;white-space:nowrap;border-radius:999px;background:var(--shade);border:1px solid var(--line);padding:.19rem .56rem;font-size:.76rem;font-weight:750;color:var(--ink)}
-.status-available,.status-confirmed,.status-completed,.status-rental {background:#dfefdc;color:#274d31;border-color:#bcdbb7}
-.status-pending_confirmation,.status-maintenance,.status-hold,.status-cleaning {background:#fcf0d9;color:#63430c;border-color:#ecd4a7}
+.status-available,.status-confirmed,.status-completed,.status-rental,.status-arrived {background:#dfefdc;color:#274d31;border-color:#bcdbb7}
+.status-pending_confirmation,.status-maintenance,.status-hold,.status-cleaning,.status-planned,.status-transfer,.status-in_transit {background:#fcf0d9;color:#63430c;border-color:#ecd4a7}
 .status-overdue,.status-cancelled,.status-rejected {background:#f9dfdf;color:#7b2829;border-color:#edbebe}
 .auth-layout {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);gap:1.15rem;max-width:950px;min-height:57vh;padding-block:3rem 4rem}
 .auth-art {min-height:360px;border-radius:var(--radius);background:linear-gradient(0deg,#121b15f2,transparent),url('/images/atlas.webp') center/cover;display:flex;align-items:end;padding:1.4rem;color:white}
@@ -249,6 +249,12 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 .account-entries>a,.account-entries>article {display:flex;justify-content:space-between;align-items:center;gap:.6rem;min-width:0;border-bottom:1px solid var(--line);padding:.6rem .3rem}
 .account-entries small {display:block;color:var(--muted);overflow-wrap:anywhere}
 .account-entries>a:hover {background:var(--shade)}
+.transfer-schedule {margin-block-start:.8rem}
+.transfer-schedule>.button {justify-self:start}
+.transfer-history {margin-block-start:1.3rem}
+.transfer-register>article {align-items:start;flex-wrap:wrap}
+.transfer-register>article>:first-child {flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.transfer-register>article>.stack {align-items:start;max-width:100%}
 .support-message {padding:.6rem .8rem;background:var(--shade);border-radius:8px;overflow-wrap:anywhere}
 .support-message p {white-space:pre-wrap}
 .quotation-details>summary {cursor:pointer;color:var(--green);font-weight:750;margin-bottom:.5rem}
@@ -265,7 +271,7 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 .timeline-line {inset-block:0;border-left:1px solid var(--line)}
 .timeline-block {top:5px;max-width:100%;padding:3px 5px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#dbe5e6;color:#123736}
 .timeline-block.status-rental {background:#dfefdc;color:#274d31}
-.timeline-block.status-maintenance,.timeline-block.status-hold {background:#fcf0d9;color:#63430c}
+.timeline-block.status-maintenance,.timeline-block.status-hold,.timeline-block.status-transfer {background:#fcf0d9;color:#63430c}
 .editorial {max-width:780px;display:grid;gap:1.1rem}
 .editorial-cover {aspect-ratio:2;border-radius:var(--radius)}
 .editorial-body {white-space:pre-line}

@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Users } from 'lucide-react'
+import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Users } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { roles, SignOut } from './Account'
 import { api, useMeta, useSession } from './api'
+import { useLocale } from './locale'
 import { SalesQuotations } from './SalesQuotations'
 import { SalePayments } from './SalePayments'
 import type { CalendarEntry, Lead, Page, User } from './types'
@@ -12,6 +13,7 @@ import { dateLabel, ErrorBox, Field, Loading, nice, Paging, Select, Status } fro
 const navigation = [
   ['Overview', '/staff', LayoutDashboard, null], ['Fleet inventory', '/staff/fleet', CarFront, roles.fleet],
   ['Reservations', '/staff/bookings', ClipboardList, roles.booking], ['Availability calendar', '/staff/calendar', CalendarDays, roles.calendar],
+  ['Branch transfers', '/staff/transfers', ArrowRightLeft, roles.fleet],
   ['Sales pipeline', '/staff/sales', Activity, roles.sales], ['Customer directory', '/staff/customers', Users, roles.customers],
   ['Support desk', '/staff/support', Headphones, roles.support],
   ['Finance', '/staff/finance', ChartColumn, roles.finance], ['Website content', '/staff/site', PanelsTopLeft, roles.site],
@@ -24,6 +26,7 @@ const navigation = [
 export function StaffShell() {
   const { data: user, isPending, error } = useSession()
   const location = useLocation()
+  const { locale } = useLocale()
   if (isPending) return <main className="wrap page-standard"><Loading /></main>
   if (error) return <main className="wrap page-standard"><ErrorBox error={error} /></main>
   if (!user) return <Navigate to={'/sign-in?next=' + encodeURIComponent(location.pathname + location.search)} replace />
@@ -31,7 +34,8 @@ export function StaffShell() {
   return <main className="workspace staff-workspace wrap">
     <aside className="workspace-sidebar"><div className="workspace-title"><strong>Operations</strong><small>{nice(user.role)}</small></div>
       <nav aria-label="Business navigation">{navigation.filter(([, , , access]) => !access || access.includes(user.role)).map(([label, path, Icon]) =>
-        <NavLink end={path === '/staff'} to={path} key={path}><Icon size={18} />{label}</NavLink>)}</nav><SignOut />
+        <NavLink end={path === '/staff'} to={path} key={path}><Icon size={18} />{path === '/staff/transfers'
+          ? { en: label, fr: 'Transferts entre agences', ar: 'نقل المركبات بين الفروع' }[locale] : label}</NavLink>)}</nav><SignOut />
     </aside>
     <div className="workspace-content"><Outlet /></div>
   </main>

@@ -73,6 +73,58 @@ class RentalWorkflowTest extends TestCase
         $this->postJson('/api/v1/catalog/quote', [...$quote, 'starts_at' => '2027-02-31T10:00'])->assertUnprocessable();
     }
 
+    public function test_branch_transfer_blocks_incompatible_rentals_and_requires_destination_check_in(): void
+    {
+        $origin = $this->vehicle->branch_id;
+        $destination = $this->otherBranchAgent->branch_id;
+        $originManager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $origin]);
+        $destinationManager = User::factory()->create(['role' => 'fleet_manager', 'branch_id' => $destination]);
+        $third = DB::table('branches')->insertGetId(['name' => 'Third', 'city' => 'Rabat', 'address' => 'Test address']);
+        $unrelated = User::factory()->create(['role' => 'fleet_manager', 'branch_id' => $third]);
+        $future = $this->rental('+5 days', '+6 days');
+        $window = $this->rental('+2 days', '+3 days');
+        $plan = ['vehicle_id' => $this->vehicle->id, 'destination_id' => $destination,
+            'starts_at' => $window['starts_at'], 'ends_at' => $window['ends_at'], 'cost' => 25000];
+        $root = '/api/v1/staff/transfers';
+
+        $hold = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $future)->assertCreated()->json('id');
+        $this->actingAs($originManager)->postJson($root, $plan)->assertConflict();
+        $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings/'.$hold.'/transition', ['status' => 'cancelled', 'reason' => 'Change of plans'])->assertOk();
+        $this->actingAs($destinationManager)->postJson($root, $plan)->assertForbidden();
+        $transfer = $this->actingAs($originManager)->postJson($root, $plan)->assertCreated()
+            ->assertJsonPath('responsible_id', $originManager->id)
+            ->assertJsonPath('cost', 25000)->json('id');
+        $path = $root.'/'.$transfer.'/transition';
+        $this->postJson($root, $plan)->assertConflict();
+        $this->getJson('/api/v1/staff/calendar')->assertJsonPath('data.0.kind', 'transfer');
+        $this->getJson($root.'/vehicles?q=TEST-V1')->assertExactJson([]);
+        $this->postJson('/api/v1/catalog/quote', $this->rental('+1 hour', '+1 day'))->assertOk();
+        $this->postJson('/api/v1/catalog/quote', $future)->assertConflict();
+        $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', [...$future, 'request_key' => Str::uuid()->toString()])->assertConflict();
+        $this->actingAs($unrelated)->getJson($root)->assertJsonPath('total', 0);
+        $this->actingAs($destinationManager)->getJson($root)->assertJsonPath('data.0.id', $transfer);
+        $this->postJson($path, ['status' => 'in_transit'])->assertForbidden();
+        $this->actingAs($this->owner)->postJson('/api/v1/staff/branches/'.$destination, [
+            'name' => 'Other', 'city' => 'Tangier', 'address' => 'Test address', 'active' => false,
+        ])->assertConflict();
+        $before = $this->rental('+1 hour', '+25 hours');
+        $beforeId = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $before)->assertCreated()->json('id');
+        $this->actingAs($originManager)->postJson($path, ['status' => 'in_transit'])->assertConflict();
+        $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings/'.$beforeId.'/transition', ['status' => 'cancelled', 'reason' => 'Change of plans'])->assertOk();
+        $this->actingAs($originManager)->postJson($path, ['status' => 'in_transit'])->assertOk()
+            ->assertJsonPath('status', 'in_transit')->assertJsonStructure(['departed_at']);
+        $this->assertDatabaseHas('vehicles', ['id' => $this->vehicle->id, 'branch_id' => $origin, 'status' => 'in_transit']);
+        $this->postJson($path, ['status' => 'cancelled'])->assertConflict();
+        $this->postJson($path, ['status' => 'arrived', 'condition' => 'No damage'])->assertForbidden();
+        $this->actingAs($destinationManager)->postJson($path, ['status' => 'arrived'])->assertUnprocessable();
+        $this->postJson($path, ['status' => 'arrived', 'condition' => 'No damage'])->assertOk()
+            ->assertJsonPath('condition', 'No damage')->assertJsonStructure(['arrived_at']);
+        $this->assertDatabaseHas('vehicles', ['id' => $this->vehicle->id, 'branch_id' => $destination, 'status' => 'cleaning']);
+        $this->assertDatabaseMissing('allocations', ['vehicle_id' => $this->vehicle->id, 'kind' => 'transfer']);
+        $this->postJson('/api/v1/catalog/quote', [...$future, 'branch_id' => $destination, 'return_branch_id' => $destination])->assertOk();
+        $this->assertDatabaseHas('audit_events', ['action' => 'transfer.arrived', 'branch_id' => $destination]);
+    }
+
     public function test_optional_hourly_pricing_uses_whole_hours_and_daily_packs(): void
     {
         $this->vehicle->update(['hourly_rate' => 5000]);

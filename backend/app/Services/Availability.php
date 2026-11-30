@@ -33,7 +33,10 @@ final class Availability
                             ->where('allocations.ends_at', '>', $dates->start));
                     }
                 });
-        })->whereNotExists(fn ($query) => $query->selectRaw('1')->from('bookings')
+        })->whereNotExists(VehicleTransfers::open()->selectRaw('1')
+            ->whereColumn('vehicle_transfers.vehicle_id', 'vehicles.id')
+            ->whereRaw("vehicle_transfers.planned_departure < CAST(? AS timestamptz) + vehicles.buffer_minutes * INTERVAL '1 minute'", [$dates->end]))
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('bookings')
             ->whereColumn('bookings.vehicle_id', 'vehicles.id')->whereIn('status', self::OUT)
             ->when($exceptBooking, fn ($query) => $query->where('bookings.id', '!=', $exceptBooking))
             ->where('ends_at', '<=', now()));

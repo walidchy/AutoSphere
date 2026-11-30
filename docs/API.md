@@ -38,6 +38,9 @@ An SPA hosted on the configured first-party origin requests `GET /sanctum/csrf-c
 - The support desk supports customer and branch-scoped ticket conversations and closure.
 - Scoped sales payment history is available under each sale. Staff record deposits, balances, and approved refunds, and customers can download their transaction receipts. Final sale requires a settled balance.
 - Staff can manage inventory, date blocks, branches, categories, rental extras, and employees through the scoped staff routes.
+- `GET /staff/transfers` lists planned, in-transit, arrived, and cancelled moves for the caller's branches. `GET /staff/transfers/vehicles?q=` searches available vehicles at the caller's origin. The owner can access all branches.
+- `POST /staff/transfers` takes `vehicle_id`, `destination_id`, business-local `starts_at` and `ends_at`, and `cost` in integer minor units. The authenticated employee is recorded as responsible. An open transfer blocks incompatible vehicle commitments from departure until arrival or cancellation.
+- `POST /staff/transfers/{id}/transition` accepts `status` of `in_transit` or `cancelled` at the origin, and `arrived` with `condition` at the destination. Arrival records the branch reassignment and puts the vehicle into cleaning for staff preparation.
 - `PUT /staff/employees/{id}` changes staff access and revokes sessions when access changes. `GET /staff/audit` is owner-only and supports action prefix, branch, date, and pagination filters.
 - `/staff/site` reads or updates structured homepage copy as a draft or publication.
 - `/staff/finance` reads scoped recorded transactions and totals. Add `format=csv` for a transaction export.

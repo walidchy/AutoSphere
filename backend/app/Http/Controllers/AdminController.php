@@ -8,6 +8,7 @@ use App\Models\Vehicle;
 use App\Services\Access;
 use App\Services\Audit;
 use App\Services\Availability;
+use App\Services\VehicleTransfers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -148,6 +149,8 @@ class AdminController extends Controller
                     ->where(fn ($q) => $q->where('status', '!=', 'pending_confirmation')->orWhereExists(fn ($allocation) => $allocation
                         ->selectRaw('1')->from('allocations')->whereColumn('allocations.booking_id', 'bookings.id')->where('expires_at', '>', now())));
                 abort_if($commitments->exists(), 409, 'Complete or cancel this branch’s open reservations before deactivating it.');
+                abort_if(VehicleTransfers::open()->where(fn ($q) => $q->where('origin_id', $id)->orWhere('destination_id', $id))->exists(),
+                    409, 'Complete or cancel this branch’s open transfers before deactivating it.');
             }
             return $this->upsert($request, 'branches', $data, $id);
         });
