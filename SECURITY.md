@@ -9,8 +9,10 @@ Report security findings privately to the repository owner. Include the affected
 - PostgreSQL exclusion constraints and row locks for vehicle occupancy.
 - Transactional booking and offline payment idempotency and separate security deposit accounting.
 - Guarded demo and test databases, ignored environment files, and private authorization for invoices, quotations, and uploaded operational documents.
+- Marketing images require an authorized upload. The service checks image format and dimensions, then generates separate WebP files. Staff previews require authorization, and public image URLs require a published reference.
+- Stripe webhook signatures and payment idempotency are verified in local tests. The local demo leaves real card processing disabled.
 - Structured homepage input rendered as text.
 
 ## Release work
 
-Complete an independent security review, deploy TLS and environment-specific HTTP security headers, verify account recovery and employee security requirements, and exercise backups and restore procedures. Identity document storage, card processing, webhook verification, and provider reconciliation require separate implementation and verification before use.
+Production release still requires an independent security review, TLS and environment-specific headers, live account recovery delivery, identity document policies, malware scanning, backups, and provider reconciliation tests. Hosted payment and email configuration are deferred.
