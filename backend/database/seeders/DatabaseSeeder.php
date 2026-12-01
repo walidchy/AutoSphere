@@ -38,6 +38,13 @@ class DatabaseSeeder extends Seeder
             ] as [$city, $name, $address, $latitude, $longitude]) {
                 $branches[] = DB::table('branches')->insertGetId(compact('city', 'name', 'address', 'latitude', 'longitude') + ['created_at' => $now, 'updated_at' => $now]);
             }
+            foreach ($branches as $index => $branch) {
+                DB::table('delivery_zones')->insert([
+                    'branch_id' => $branch, 'name' => 'City centre (demo)', 'postal_prefix' => ['20', '40', '90'][$index],
+                    'delivery_fee' => 15000, 'collection_fee' => 10000, 'travel_minutes' => 30,
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
+            }
             $categories = [];
             foreach (['sports' => 'Sports cars', 'suv' => 'SUVs', 'luxury' => 'Luxury', 'electric' => 'Electric', 'economy' => 'Economy',
                 'bicycles' => 'Bicycles', 'sedan' => 'Sedans', 'hybrid' => 'Hybrids', 'vans' => 'Vans', 'scooters' => 'Scooters',

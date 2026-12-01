@@ -11,10 +11,22 @@ class BookingRequest extends FormRequest
         'class_category_id' => ['required_without:vehicle_id', 'prohibits:vehicle_id', 'nullable', 'integer', 'min:1'],
     ];
 
+    public const TRANSPORT_RULES = [
+        'delivery' => 'sometimes|array:zone_id,address,postcode|required_array_keys:zone_id,address,postcode',
+        'delivery.zone_id' => 'required_with:delivery|integer|min:1',
+        'delivery.address' => 'required_with:delivery|string|min:6|max:200',
+        'delivery.postcode' => 'required_with:delivery|string|regex:/^\d{5}$/D',
+        'collection' => 'sometimes|array:zone_id,address,postcode|required_array_keys:zone_id,address,postcode',
+        'collection.zone_id' => 'required_with:collection|integer|min:1',
+        'collection.address' => 'required_with:collection|string|min:6|max:200',
+        'collection.postcode' => 'required_with:collection|string|regex:/^\d{5}$/D',
+    ];
+
     public function rules(): array
     {
         return [
             ...self::VEHICLE_SELECTION,
+            ...self::TRANSPORT_RULES,
             'branch_id' => ['required', 'integer', 'min:1'],
             'return_branch_id' => ['required', 'integer', 'min:1'],
             'starts_at' => ['required', 'string', 'size:16'],

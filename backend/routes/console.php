@@ -34,10 +34,12 @@ Artisan::command('fleet:expire-holds', function (Availability $availability) {
 })->purpose('Release expired vehicle holds');
 
 Artisan::command('fleet:mark-overdue', function () {
-    Booking::where('status', 'active_rental')->where('ends_at', '<', now())->chunkById(100, function ($bookings) {
+    Booking::where('status', 'active_rental')->where('ends_at', '<', now())
+        ->whereNull('transport_progress->collection->at')->chunkById(100, function ($bookings) {
         foreach ($bookings as $booking) {
             DB::transaction(function () use ($booking) {
-                if (Booking::whereKey($booking->id)->where('status', 'active_rental')->update(['status' => 'overdue'])) {
+                if (Booking::whereKey($booking->id)->where('status', 'active_rental')
+                    ->whereNull('transport_progress->collection->at')->update(['status' => 'overdue'])) {
                     DB::table('audit_events')->insert(['action' => 'booking.overdue', 'subject' => 'booking',
                         'subject_id' => $booking->id, 'branch_id' => $booking->branch_id, 'created_at' => now()]);
                     CustomerUpdates::record($booking->user_id, 'booking_status', [

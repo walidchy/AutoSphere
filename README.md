@@ -11,7 +11,7 @@
 | Area | Highlights |
 | --- | --- |
 | Marketplace | Rental and sales listings, filters, comparison, favorites, vehicle photo galleries, guides, and reviews |
-| Rentals | One-way and vehicle-class reservations, hourly and multi-day pricing, branch hours, expiring holds, pickup, return, inspections, and invoices |
+| Rentals | One-way and vehicle-class reservations, hourly and multi-day pricing, branch hours, fixed-zone delivery and collection, expiring holds, inspections, and invoices |
 | Sales | Inquiries, test drives, revisioned quotations, purchase deposits, balances, refunds, and receipts |
 | Operations | Fleet calendar, branch transfers, staff permissions, audit logs, Ctrl+K search, expenses, financial reporting, content editing, and a media library |
 | Customer portal | Booking and payment history, private documents, notifications, support, and account preferences |
@@ -64,6 +64,8 @@ Run `php artisan schedule:work` from `backend/` to test hold expiration and pick
 | Rental agent | `rental.agent@autosphere.test` |
 
 All demo accounts use the password configured in your ignored `backend/.env`. Demo seeding requires an explicitly named `*_demo` database and leaves existing seeded records intact.
+
+Fresh demo databases include one delivery and collection zone per sample branch. To try it with an existing demo, sign in as owner and add a zone under **Delivery zones**. The postal prefix controls eligibility, and the configured travel time reserves the vehicle before delivery and after collection.
 
 <details>
 <summary>Windows upload setup</summary>

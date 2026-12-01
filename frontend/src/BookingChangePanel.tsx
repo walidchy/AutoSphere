@@ -59,6 +59,8 @@ function Review({ booking, change }: { booking: number; change: BookingChange })
 
 export function BookingChangePanel({ detail, staff, canReview, timezone }: { detail: BookingDetail; staff: boolean; canReview: boolean; timezone?: string }) {
   const canRequest = !staff && ['confirmed', 'ready_for_pickup', 'active_rental', 'overdue'].includes(detail.booking.status)
+    && !detail.transport.collection?.recorded_at
+    && !(detail.booking.status === 'ready_for_pickup' && detail.transport.delivery?.recorded_at)
     && !detail.changes.some(item => item.status === 'pending')
   if (!canRequest && !detail.changes.length) return null
   return <section className="surface"><h2>Reservation changes</h2>

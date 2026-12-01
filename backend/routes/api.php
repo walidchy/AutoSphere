@@ -7,6 +7,7 @@ use App\Http\Controllers\CardController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ContentController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DeliveryZonesController;
 use App\Http\Controllers\DocumentsController;
 use App\Http\Controllers\ExpensesController;
 use App\Http\Controllers\FleetController;
@@ -107,6 +108,8 @@ Route::prefix('v1')->group(function () {
             Route::get('promotions', [PromotionController::class, 'index']);
             Route::post('promotions/{id?}', [PromotionController::class, 'save'])->whereNumber('id');
             Route::get('configuration', [AdminController::class, 'configuration']);
+            Route::get('delivery-zones', [DeliveryZonesController::class, 'index']);
+            Route::post('delivery-zones/{id?}', [DeliveryZonesController::class, 'save'])->whereNumber('id');
             Route::post('branches/{id?}', [AdminController::class, 'branch'])->whereNumber('id');
             Route::post('categories/{id?}', [AdminController::class, 'category'])->whereNumber('id');
             Route::post('options/{id?}', [AdminController::class, 'option'])->whereNumber('id');
@@ -139,6 +142,7 @@ Route::prefix('v1')->group(function () {
             Route::post('bookings', [BookingController::class, 'create']);
             Route::get('bookings/{booking}', [BookingController::class, 'show']);
             Route::post('bookings/{booking}/transition', [BookingController::class, 'transition']);
+            Route::post('bookings/{booking}/transport', [BookingController::class, 'transport']);
             Route::post('bookings/{booking}/payments', [BookingController::class, 'payment']);
             Route::get('bookings/{booking}/payments', [CardController::class, 'history']);
             Route::post('bookings/{booking}/payments/{checkout}/refund', [CardController::class, 'refund'])->whereUuid('checkout');

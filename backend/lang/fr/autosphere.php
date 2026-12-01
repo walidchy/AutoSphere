@@ -1,6 +1,17 @@
 <?php
 
 return [
+    'transport_area' => 'Choisissez une zone active correspondant à l’agence et au code postal.',
+    'transport_advance' => 'Choisissez une heure qui laisse le temps de partir de l’agence.',
+    'transport_fee_required' => 'Cette zone doit proposer la livraison ou la collecte.',
+    'transport_missing' => 'Ce service n’est pas disponible pour cette réservation.',
+    'transport_state' => 'Le véhicule n’est pas prêt pour cette opération.',
+    'transport_dispatch_window' => 'Le départ est possible pendant le créneau de transport prévu.',
+    'transport_odometer' => 'Le kilométrage ne peut pas être inférieur au dernier relevé.',
+    'transport_dispatch_first' => 'Enregistrez le départ du véhicule avant sa remise.',
+    'transport_collect_first' => 'Enregistrez la collecte à l’adresse du client avant de réceptionner le véhicule.',
+    'transport_recover_first' => 'Enregistrez le retour du véhicule en agence avant de clôturer la réservation.',
+    'transport_change_unavailable' => 'L’étape de transport actuelle empêche de modifier les dates.',
     'class_disabled' => 'Cette catégorie ne permet pas les réservations par catégorie.',
     'class_unavailable' => 'Aucun véhicule de cette catégorie n’est disponible pour cet itinéraire.',
     'branch_pickup_closed' => 'Choisissez une heure de départ pendant les horaires de cette agence.',
@@ -10,6 +21,8 @@ return [
     'update_subject' => 'Mise à jour de votre compte AutoSphere',
     'open_account' => 'Ouvrir votre compte',
     'updates' => [
+        'vehicle_dispatched' => 'Votre véhicule a quitté l’agence pour la livraison.',
+        'vehicle_collected' => 'Votre véhicule a été récupéré.',
         'booking_requested' => 'Votre demande de location a été reçue.',
         'pickup_reminder' => 'La prise en charge de votre véhicule est prévue dans les prochaines 24 heures.',
         'booking_status' => 'Le statut de votre réservation de location a changé.',

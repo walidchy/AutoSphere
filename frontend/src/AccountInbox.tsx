@@ -20,6 +20,8 @@ const copy = {
   ar: ['الإشعارات', 'آخر تحديثات الحجوزات والمدفوعات وطلبات الدعم.', 'تحديد الكل كمقروء', 'صندوق الإشعارات فارغ.', 'عرض التحديث', 'أكد بريدك الإلكتروني للمتابعة بالحجز أو إرسال طلب.', 'إرسال رسالة التحقق', 'تم طلب إرسال رسالة التحقق.'],
 }
 const headings: Record<string, [string, string, string]> = {
+  vehicle_dispatched: ['Vehicle dispatched', 'Véhicule expédié', 'غادرت المركبة للتوصيل'],
+  vehicle_collected: ['Vehicle collected', 'Véhicule collecté', 'تم استلام المركبة'],
   booking_requested: ['Reservation received', 'Réservation reçue', 'تم استلام طلب الحجز'],
   pickup_reminder: ['Pickup reminder', 'Rappel de prise en charge', 'تذكير بموعد الاستلام'],
   booking_status: ['Reservation status updated', 'Statut de réservation mis à jour', 'تم تحديث حالة الحجز'],

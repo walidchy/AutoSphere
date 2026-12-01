@@ -14,6 +14,8 @@ final class BookingChanges
     public function quote(Booking $booking, Vehicle $vehicle, RentalDates $dates, bool $lock = false): array
     {
         $active = in_array($booking->status, Availability::OUT, true);
+        abort_if(isset($booking->transport_progress['collection']) || (!$active && isset($booking->transport_progress['delivery'])),
+            409, __('autosphere.transport_change_unavailable'));
         abort_unless($active || in_array($booking->status, ['confirmed', 'ready_for_pickup'], true), 409, 'This reservation cannot be changed.');
         abort_if($dates->end->isPast(), 422, 'Choose a future return time.');
         if ($active) {
@@ -24,8 +26,11 @@ final class BookingChanges
             abort_if($dates->start->eq($booking->starts_at) && $dates->end->eq($booking->ends_at), 422, 'Choose different pickup or return times.');
         }
         abort_unless($booking->price_snapshot['currency'] === config('autosphere.currency'), 409, 'This booking uses a different currency.');
-        BranchAppointments::ensure($booking->branch_id, $booking->return_branch_id, $dates, lock: $lock, checkPickup: !$active);
-        abort_if($this->availability->conflicts($vehicle, $dates, $booking->id, $booking->return_branch_id), 409, 'The proposed times conflict with another commitment.');
+        $transport = $booking->price_snapshot['transport'] ?? [];
+        $occupied = RentalTransport::occupancy($dates, $transport);
+        abort_if(!$active && $occupied->start->isPast(), 422, __('autosphere.transport_advance'));
+        BranchAppointments::ensure($booking->branch_id, $booking->return_branch_id, $dates, lock: $lock, checkPickup: !$active, occupancy: $occupied);
+        abort_if($this->availability->conflicts($vehicle, $occupied, $booking->id, $booking->return_branch_id), 409, 'The proposed times conflict with another commitment.');
 
         $price = $this->pricing->quote($vehicle, $dates, array_column($booking->price_snapshot['options'], 'id'));
         $original = $booking->price_snapshot;
@@ -35,6 +40,7 @@ final class BookingChanges
             $price['promotion'] = $original['promotion'];
             $price['total'] -= $price['discount'];
         }
+        $price = RentalTransport::addFees($price, $transport);
         abort_if($this->finance->balances($booking)['paid'] > $price['total'], 409, 'Review the recorded payments before lowering the rental total.');
         return $price;
     }
@@ -84,8 +90,9 @@ final class BookingChanges
                 $proposal = json_decode($change->proposal, true, flags: JSON_THROW_ON_ERROR);
                 $price = $this->quote($booking, $vehicle, $dates, lock: true);
                 abort_unless($price === $proposal, 409, 'The proposed price or conditions changed. Request a new quote.');
+                $occupied = RentalTransport::occupancy($dates, $price['transport'] ?? []);
                 $matched = DB::table('allocations')->where('booking_id', $booking->id)->where('kind', 'rental')->update([
-                    'starts_at' => $dates->start->utc(), 'ends_at' => $dates->end->utc()->addMinutes($vehicle->buffer_minutes), 'updated_at' => now(),
+                    'starts_at' => $occupied->start->utc(), 'ends_at' => $occupied->end->utc()->addMinutes($vehicle->buffer_minutes), 'updated_at' => now(),
                 ]);
                 abort_unless($matched === 1, 409, 'The current vehicle allocation could not be found.');
                 $booking->update(['starts_at' => $dates->start->utc(), 'ends_at' => $dates->end->utc(), 'price_snapshot' => $price]);
