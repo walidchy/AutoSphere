@@ -4,11 +4,12 @@
 
 AutoSphere currently runs as a native local demo with a PostgreSQL-backed marketplace, customer account, and staff workspace. A customer can receive a priced reservation, submit it and follow its status. Authorized staff can confirm it, record offline payments and security deposits, complete pickup and return, and issue a downloadable invoice. Fleet commitments are coordinated through PostgreSQL locks and interval constraints. The project also supports purchase inquiries, conflict-aware appointments, versioned quotations, promotions, expenses, customer support, and homepage publication.
 
-The application has local demonstration coverage for one-way rentals, the card ledger and verified payment webhooks, purchase settlement, account recovery, notifications, and scoped receipts. Private operation with real records and public commercial deployment remain blocked by the incomplete production controls and capabilities listed below.
+The application has local demonstration coverage for one-way rentals, the card ledger and verified payment webhooks, purchase settlement, account recovery, notifications, and scoped receipts. Full commercial workflow coverage remains incomplete. Delivery and collection, comprehensive translations, and production document policies are still open.
 
 | Area | Current assessment |
 | --- | --- |
 | Local demonstration | Verified on native PostgreSQL and desktop/mobile Chromium |
+| Portfolio demonstration | AutoSphere is featured with a screenshot and source link. The public portfolio and the local application demo are available for review. |
 | Private real-business use | Requires operating policy, account security, secure file handling, and approved financial processes |
 | Public commercial deployment | Requires payment, security, privacy, performance, and deployment verification |
 
@@ -22,6 +23,7 @@ flowchart LR
     Domain --> PG[(PostgreSQL)]
     Scheduler[Laravel scheduler] --> Domain
     API --> PDFs[Authorized invoice and quotation PDFs]
+    API --> Media[Scoped image processing and private storage]
 ```
 
 ```mermaid
@@ -47,25 +49,30 @@ Pricing uses integer minor units and chooses the least-cost combination of appli
 
 The current role model includes owner, branch manager, rental agent, sales agent, accountant, fleet manager, support, content manager, and customer. The owner can reach all branch records. Staff access a module based on role and its data based on branch. Customers can reach only their own rentals, invoices, support conversations, and sales quotations.
 
+The inspected checkout has 42 PostgreSQL tables, 19 migrations, 121 versioned API route definitions, 56 backend application PHP files, and 37 frontend application source files.
+
 ## Workflow design
 
 - **Rental**. Catalog availability and quotes use the same committed vehicle calendar. Owners can enable class reservations by category. Booking a class immediately commits an available vehicle at the pickup branch. PostgreSQL rejects overlapping allocations, and pending requests hold slots for 30 minutes. Staff confirm, verify payment and handover conditions, record return, and complete the inspection. The invoice preserves itemized charges at issuance. Date amendments retain previous terms and run conflict and price checks at approval.
 - **Sales**. Customers submit inquiries for listed vehicles. Sales staff can schedule conflict-checked appointments and issue revisioned PDFs. A customer can accept or decline an open quote. Reserving a vehicle for sale requires future commitments to be resolved. An authorized user records sale completion after checking offline paperwork.
 - **Fleet and finance**. Staff manage published inventory and physical vehicle commitments, including scheduled branch transfers with cost, responsibility, arrival condition, and actual departure and arrival times. Authorized roles record offline transactions, approve expenses, and export rental transaction records. Reporting reads the stored transaction data.
+- **Media**. Authorized staff organize photographs, add alternative text, and replace an image while keeping references intact. The application stores re-encoded WebP variants and controls publication independently for listings and editorial covers. A vehicle’s first gallery image is its listing thumbnail.
 
 ## Implementation and verification
 
-- **Backend**. Native PHP 8.2 and PostgreSQL 18. PHPUnit passed 31 tests and 414 assertions. Concurrent requests exhausted a two-vehicle class at exactly two bookings. Coverage also includes overlap and maintenance checks, pricing, reminders, lifecycle transitions, financial idempotency, branch isolation, private documents, expense approval, sales quotations, staff access revocation, transfers, branch closures, scoped search, and CORS preflights.
+The tested application revision is [e7ac5b5](https://github.com/walidchy/AutoSphere/commit/e7ac5b5509d47d70ec2e55a6fad89fb2d5aa8d8b). The portfolio card is tracked separately in the [portfolio revision](https://github.com/walidchy/Walid-Chyboub/commit/aa9035d83d63d4250272905273ce5218fb6202eb).
+
+- **Backend**. Native PHP 8.2 and PostgreSQL 18. PHPUnit passed 33 tests and 470 assertions. Concurrent requests exhausted a two-vehicle class at exactly two bookings. Coverage also includes overlap and maintenance checks, financial idempotency, branch isolation, private documents, CORS, and image re-encoding, publication, replacement and deletion rules.
 - **Frontend**. ESLint, TypeScript, and the production Vite build passed. Vitest passed 3 display tests.
-- **Browser**. Eight Chromium scenarios cover mobile and tablet layouts, browsing, favorites, comparison, RTL, customer registration, one-way and class booking, inbox read state, sales inquiry, handover and return, invoices, private PDF upload, maintenance, CMS publishing, staff deactivation, a branch transfer, a branch holiday, and keyboard search. The screenshots were taken from the running application using synthetic records. [Portfolio screenshots](screenshots/)
+- **Browser**. Nine Chromium scenarios cover mobile and tablet layouts, browsing, favorites, comparison, RTL, registration, one-way and class booking, inbox, sales inquiry, handover and return, invoices, private PDF upload, maintenance, CMS publishing, staff deactivation, branch transfers and holidays, keyboard search, and image upload, reordering and fullscreen viewing. The portfolio card, screenshot and Details panel were also checked at 1280 px and 390 px. [Application screenshots](screenshots/) · [Live portfolio entry](https://walid-chyboub.vercel.app/#autosphere)
 - **Dependency audits**. Composer and npm reported zero advisories in the locked dependency sets during verification.
 - **Release checks**. Laravel generated configuration and route caches. The local preflight passed PostgreSQL, migration, session, queue, cache, and private storage probes. A separate database queue worker processed a synthetic job and wrote a verified cache result. Live mail, payment, and managed infrastructure checks require the target environment.
-- **Performance**. A local production build reported a 492.00 kB main JavaScript chunk and a 420.61 kB separately loaded finance chunk. The main and finance chunks were approximately 148 kB and 120 kB gzip. Production load, network, and Core Web Vitals measurements remain open.
+- **Performance**. A local production build reported a 497.37 kB main JavaScript chunk and a 420.60 kB separately loaded finance chunk. The main and finance chunks were approximately 150 kB and 120 kB gzip. Production load, network, and Core Web Vitals measurements remain open.
 - **Accessibility**. Mobile and desktop navigation, dialog accessibility primitives, visible focus, RTL direction, and reduced motion are present. Screen-reader, contrast, and cross-browser audits remain open.
 
 ## Requirement inventory
 
-Each numbered requirement in the brief counts once. The strict completion percentage counts only sections marked **Completed and verified**, divided by all 72 sections. This is a section count. It assigns the same weight to each section and gives no completion credit for partial functionality. The current inventory contains 5 completed and verified, 66 partially implemented, and 1 unimplemented section. The strict count is 5/72, approximately 7%.
+Each numbered requirement in the brief counts once. The strict completion percentage counts only sections marked **Completed and verified**, divided by all 72 sections. This is a section count. It assigns the same weight to each section and gives no completion credit for partial functionality. The current inventory contains 5 completed and verified and 67 partially implemented sections. The strict count is 5/72, approximately 7%. External provider configuration, real SMTP, public application deployment, and hosted CI troubleshooting are deferred.
 
 | Brief section | Status | Implementation and open work |
 | --- | --- | --- |
@@ -107,7 +114,7 @@ Each numbered requirement in the brief counts once. The strict completion percen
 | 36. Business intelligence | Partially implemented | Rental and closed sale receipts, reserved sale receipts, deposits, approved costs, charts, filtered summaries, and rental transaction CSV work. Advanced business analytics remain open. |
 | 37. Promotions | Partially implemented | Owner-configurable fixed/percent coupons support branch, category, vehicle, dates, minimums, and redemption caps. Additional first-booking and referral rules remain open. |
 | 38. CMS | Partially implemented | Homepage draft and publication work. Pages, guides, and FAQs support English, French, and Arabic entries, scheduled publishing, preview, and revision history. Other homepage blocks and admin settings remain open. |
-| 39. Media library | Not implemented | A media library, uploads, derivatives, and file usage controls remain open. |
+| 39. Media library | Partially implemented | The scoped library supports image uploads, collections, search, alt text, two WebP variants, replacement, galleries, cover images, usage, and guarded deletion. Approved documents remain in the separate private operational records workflow. General document media management and archived image pixels for editorial revisions remain open. |
 | 40. Blog | Partially implemented | Localized automotive guides support cover images, tags, title search, preview, versions, and scheduled publishing. Author assignment and categories remain open. |
 | 41. Reviews | Partially implemented | Completed rental reviews require approval, with demo reviews labelled. Reviews for completed sales remain open. |
 | 42. Support | Partially implemented | Customer tickets, assigned branch scopes, replies, and closure are tested. Attachments and support notifications remain open. |
@@ -154,6 +161,8 @@ Each numbered requirement in the brief counts once. The strict completion percen
 ## Local setup, files, and screenshots
 
 See [README](../README.md) for native installation, demo sign-in, and daily commands. See [API](API.md), [deployment preparation](DEPLOYMENT.md), and [security](../SECURITY.md) for operating details. The React code and UI tests live under `frontend/`. Laravel, PostgreSQL migrations, demo fixtures, and PHP tests live under `backend/`. GitHub Actions definitions live under `.github/workflows/`.
+
+Repository cleanup removed nine tracked scaffold files, including two stock READMEs, an unused Laravel-side Vite setup, and the empty backend favicon. The main README includes project screenshots and one set of setup instructions. The curated screenshots, lockfiles, tests, and operating documentation remain available.
 
 Representative screenshots include the [homepage](screenshots/homepage.png), [mobile homepage](screenshots/mobile-homepage.png), [vehicle comparison](screenshots/vehicle-comparison.png), [booking review](screenshots/booking-review.png), [staff operations](screenshots/operations-dashboard.png), [rental handover](screenshots/rental-handover.png), [calendar](screenshots/availability-calendar.png), [finance](screenshots/financial-dashboard.png), and [homepage editor](screenshots/homepage-cms.png).
 

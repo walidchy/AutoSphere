@@ -1,46 +1,74 @@
 # AutoSphere
 
-AutoSphere is a vehicle rental and sales marketplace with a customer portal and a branch-scoped operations workspace. The current build runs locally against PostgreSQL. See the [implementation report](docs/FINAL_REPORT.md) and [progress log](PROGRESS.md) for verified workflows and remaining scope.
+**Vehicle rental, sales, and fleet operations in one application.** AutoSphere pairs a public marketplace and customer portal with a branch-scoped staff workspace. It uses React and TypeScript, a Laravel API, and PostgreSQL to coordinate real vehicle availability.
 
-## Local setup
+[Quick start](#quick-start) · [Demo accounts](#demo-accounts) · [Screenshots](#screenshots) · [Implementation report](docs/FINAL_REPORT.md) · [Portfolio entry](https://walid-chyboub.vercel.app/#autosphere)
 
-Use PHP 8.2 or newer with PDO PostgreSQL, Composer, PostgreSQL, and a Node version supported by the frontend lockfile. The project was developed with PHP 8.2, PostgreSQL 18, and Node 26. Native installations are sufficient.
+![AutoSphere homepage with a vehicle search and branch selection](docs/screenshots/homepage.png)
 
-1. In PostgreSQL, create a dedicated development role and two empty databases owned by that role, `autosphere_demo` and `autosphere_test`. The rental migration uses PostgreSQL's `btree_gist` extension.
-2. In `backend/`, copy `.env.example` to `.env` and set the dedicated PostgreSQL connection details. Use a strong, local-only demo password. Set `AUTOSPHERE_DEMO=true` and `AUTOSPHERE_DEMO_PASSWORD` to that password.
-3. Run the backend setup.
+## Explore the application
+
+| Area | Highlights |
+| --- | --- |
+| Marketplace | Rental and sales listings, filters, comparison, favorites, vehicle photo galleries, guides, and reviews |
+| Rentals | One-way and vehicle-class reservations, hourly and multi-day pricing, branch hours, expiring holds, pickup, return, inspections, and invoices |
+| Sales | Inquiries, test drives, revisioned quotations, purchase deposits, balances, refunds, and receipts |
+| Operations | Fleet calendar, branch transfers, staff permissions, audit logs, Ctrl+K search, expenses, financial reporting, content editing, and a media library |
+| Customer portal | Booking and payment history, private documents, notifications, support, and account preferences |
+
+AutoSphere is available as a local portfolio demo with **54 sample vehicles across three fictional branches**. The interface includes English, French, and Arabic flows with Arabic RTL layouts. The [implementation report](docs/FINAL_REPORT.md) tracks coverage and remaining production work.
+
+## Screenshots
+
+| Rental marketplace | Operations dashboard |
+| --- | --- |
+| ![AutoSphere rental catalog and search filters](docs/screenshots/rental-marketplace.png) | ![AutoSphere staff dashboard with fleet and reservation metrics](docs/screenshots/operations-dashboard.png) |
+
+[Mobile booking](docs/screenshots/mobile-booking.png) · [Fleet calendar](docs/screenshots/availability-calendar.png) · [Financial dashboard](docs/screenshots/financial-dashboard.png) · [Screenshot gallery](docs/screenshots/)
+
+## Quick start
+
+**Requirements** are PHP 8.2 or later with PDO PostgreSQL and GD with WebP support, Composer, PostgreSQL, and Node.js. This checkout is verified with PostgreSQL 18 and Node.js 26. PHP EXIF support preserves orientation in camera JPEG uploads. [PHP GD installation](https://www.php.net/manual/en/image.installation.php)
+
+1. Create a PostgreSQL development role and an empty database named `autosphere_demo` owned by that role. The migration uses PostgreSQL’s `btree_gist` extension.
+2. Copy `backend/.env.example` to `backend/.env`. Set the database connection, `AUTOSPHERE_DEMO=true`, and a local `AUTOSPHERE_DEMO_PASSWORD` of at least 12 characters.
+3. From the repository root, install and seed the application.
 
    ```sh
+   cd backend
    composer install
    php artisan key:generate
    php artisan migrate --seed
+   php artisan autosphere:check
+   cd ../frontend
+   npm ci
    ```
 
-4. In `frontend/`, run `npm ci`.
+4. Start the API and frontend in separate terminals.
 
-The demo includes fictional branches, 54 vehicles, rental history, and accounts. Sign in at `owner@autosphere.test`, `customer@autosphere.test`, or `rental.agent@autosphere.test` using the password you set. The demo seeder requires a database ending in `_demo`, rejects production, and leaves previously seeded databases intact.
+   | Directory | Command |
+   | --- | --- |
+   | `backend/` | `php artisan serve --host=127.0.0.1 --port=8000` |
+   | `frontend/` | `npm run dev -- --host 127.0.0.1` |
 
-For a fresh installation outside demo mode, set `AUTOSPHERE_DEMO=false`, run migrations without seeding, and provision the first owner with `php artisan autosphere:create-owner`.
+5. Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Vite proxies API and session requests to Laravel. Set `AUTOSPHERE_API_URL` if Laravel uses a different port, and include the SPA host and port in `SANCTUM_STATEFUL_DOMAINS`.
 
-Run `php artisan autosphere:check` in the backend to confirm the database, migration tables, cache, sessions, queues, and private storage. Hosted card and SMTP credentials are optional for the local demo. See [payment setup](docs/PAYMENTS.md) and [deployment configuration](docs/DEPLOYMENT.md).
+Run `php artisan schedule:work` from `backend/` to test hold expiration and pickup reminders. Use `php artisan queue:work` when testing queued jobs.
 
-The synthetic Compact category supports class reservations. The owner can enable or disable other categories in Business settings. A class reservation assigns an available vehicle at the pickup branch when the request is saved.
+### Demo accounts
 
-## Daily startup
-
-Run these in separate terminals.
-
-| Directory | Command |
+| Role | Email |
 | --- | --- |
-| `backend/` | `php artisan serve --host=127.0.0.1 --port=8000` |
-| `backend/` | `php artisan schedule:work` |
-| `frontend/` | `npm run dev -- --host 127.0.0.1` |
+| Customer | `customer@autosphere.test` |
+| Owner | `owner@autosphere.test` |
+| Rental agent | `rental.agent@autosphere.test` |
 
-Open [AutoSphere locally](http://127.0.0.1:5173). Vite proxies `/api` and `/sanctum` to port 8000. Set `AUTOSPHERE_API_URL` before starting Vite if you use a different API port. Allow the frontend origin in `SANCTUM_STATEFUL_DOMAINS`. Laravel's scheduler releases expired holds and marks overdue rentals.
+All demo accounts use the password configured in your ignored `backend/.env`. Demo seeding requires an explicitly named `*_demo` database and leaves existing seeded records intact.
 
-### Windows upload configuration
+<details>
+<summary>Windows upload setup</summary>
 
-PHP needs a writable private upload temp directory. If the development server prints request startup notices during uploads, start it from the repository root using PowerShell.
+If the PHP development server reports an unwritable upload directory, run the following from the repository root. Enable GD in the PHP configuration used by your development server and test runner.
 
 ```powershell
 $uploadDir = New-Item -ItemType Directory -Path '.local/php-uploads' -Force
@@ -49,10 +77,19 @@ $router = '../vendor/laravel/framework/src/Illuminate/Foundation/resources/serve
 php -d ('upload_tmp_dir=' + $uploadDir.FullName) -d display_errors=0 -S 127.0.0.1:8000 $router
 ```
 
-## Verification
+</details>
 
-Run `php artisan test` from `backend/` and `npm run lint`, `npm test`, and `npm run build` from `frontend/`. PHPUnit targets `autosphere_test` and exercises real PostgreSQL locks and constraints. Use a dedicated test server and user if the development connection can reach other databases.
+## Development and verification
 
-For Playwright, create a separate `autosphere_browser_demo` database and migrate and seed only that database. Start Laravel with `DB_DATABASE=autosphere_browser_demo`, then point Vite at that API. Export `AUTOSPHERE_DEMO_PASSWORD` and `AUTOSPHERE_E2E_URL` for the test runner. From `frontend/`, run `npx playwright install chromium` if Chromium is unavailable, then `npm run test:e2e`. Set `AUTOSPHERE_BROWSER_CHANNEL=chrome` to use installed Chrome, or `AUTOSPHERE_SCREENSHOTS` to save selected screenshots.
+| Directory | Purpose | Checks |
+| --- | --- | --- |
+| `backend/` | Laravel API, PostgreSQL migrations, queues, and business rules | `php artisan test` |
+| `frontend/` | React SPA, public routes, customer portal, and staff workspace | `npm run lint`, `npm test`, `npm run build` |
+| `frontend/e2e/` | Chromium customer and staff journeys | `npm run test:e2e` |
+| `docs/` | API, deployment, payment setup, and implementation evidence | [Implementation report](docs/FINAL_REPORT.md) |
 
-See the [API reference](docs/API.md), [deployment notes](docs/DEPLOYMENT.md), [security notes](SECURITY.md), and [photo credits](docs/PHOTO_CREDITS.md).
+PHPUnit requires an isolated `autosphere_test` database. For Playwright, migrate and seed a separate `autosphere_browser_demo` database, point Laravel at it, and run `npx playwright install chromium` from `frontend/` if needed. Export `AUTOSPHERE_DEMO_PASSWORD` and `AUTOSPHERE_E2E_URL` for the browser runner. Set `AUTOSPHERE_BROWSER_CHANNEL=chrome` to use an installed Chrome.
+
+AutoSphere uses PostgreSQL exclusion constraints and transaction locks to protect booking capacity, including concurrent requests for a vehicle class. The card integration is disabled by default and has local test coverage for signed webhooks, settlement, cancellation, and refunds. Hosted payment verification, real email, and public deployment remain deferred.
+
+[Development progress](PROGRESS.md) · [API reference](docs/API.md) · [Deployment](docs/DEPLOYMENT.md) · [Payments](docs/PAYMENTS.md) · [Security](SECURITY.md) · [Photography credits](docs/PHOTO_CREDITS.md)

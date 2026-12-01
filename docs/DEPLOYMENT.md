@@ -4,7 +4,7 @@ The local browser demo uses synthetic data. The [implementation report](FINAL_RE
 
 ## Application processes
 
-1. Install production Composer dependencies with `composer install --no-dev --optimize-autoloader`.
+1. Enable PHP PDO PostgreSQL and GD with WebP support. Enable EXIF for camera JPEG orientation. Install production Composer dependencies with `composer install --no-dev --optimize-autoloader`.
 2. Build the frontend using `npm ci` and `npm run build`. Serve `frontend/dist` through a production web server with SPA route fallback.
 3. Serve Laravel through PHP-FPM or equivalent managed Laravel hosting using `backend/public` as the document root. Route `/api` and `/sanctum` to Laravel on the same public origin as the React SPA.
 4. Set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, a secret `APP_KEY`, database credentials, and `SANCTUM_STATEFUL_DOMAINS`. Set `SESSION_SECURE_COOKIE=true` under HTTPS. Keep `AUTOSPHERE_DEMO=false`.
@@ -13,7 +13,7 @@ The local browser demo uses synthetic data. The [implementation report](FINAL_RE
 
 Configure TLS, trusted proxy headers, security headers, log redaction, restricted database networking, and a pre-deployment permission review. Legal rental, sales, invoice, tax, refund, and privacy workflows require business review in the operating jurisdiction.
 
-Use a writable private PHP upload temp directory and turn off `display_errors` at the PHP runtime. Provision private application storage independently of the web root. Apply malware scanning and retention policies before accepting real operational documents.
+Use a writable private PHP upload temp directory and turn off `display_errors` at the PHP runtime. Provision private application storage independently of the web root. Include the `marketing/` folder in private-volume backups so published image references can be restored with the database. Apply malware scanning and retention policies before accepting real operational documents.
 
 ## Recovery
 
