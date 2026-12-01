@@ -8,12 +8,14 @@ export type Branch = {
 }
 export type Category = { id: number; name: string; slug: string; class_reservations: boolean }
 export type Content = { title: string; subtitle: string; collection_heading: string; story_heading: string; story_body: string }
+export type MediaPhoto = { id: string; title: string; alt: string; small: string; large: string }
+export type MediaAsset = MediaPhoto & { branch_id: number | null; collection: string | null; width: number; height: number; created_at: string }
 export type Meta = { branches: Branch[]; categories: Category[]; brands: string[]; demo: boolean; currency: string; timezone: string; business_date: string; terms: string; homepage: Partial<Content>; verify_email: boolean; email_delivery: boolean }
 export type Vehicle = {
   id: number; branch_id: number; category_id: number; reference: string; slug: string; brand: string; model: string; year: number;
   condition: 'new' | 'used'; transmission: string | null; fuel: string | null; seats: number | null; mileage: number;
   daily_rate: number | null; hourly_rate: number | null; weekly_rate: number | null; monthly_rate: number | null; sale_price: number | null;
-  deposit: number; buffer_minutes: number; status: string; published: boolean; featured: boolean; image: string | null; description: string | null;
+  deposit: number; buffer_minutes: number; status: string; published: boolean; featured: boolean; image: string | null; image_alt?: string | null; description: string | null;
 }
 export type RentalOption = { id: number; category_id: number | null; name: string; price: number; per_day: boolean; active: boolean }
 export type Quote = { currency: string; days: number; hours?: number; base: number; options: { id: number; name: string; amount: number }[]; total: number; deposit: number; included_km: number; discount?: number; promotion?: { id: number; name: string; code: string } }

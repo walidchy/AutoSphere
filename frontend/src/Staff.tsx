@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Users } from 'lucide-react'
+import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Users } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { roles, SignOut } from './Account'
 import { api, useMeta, useSession } from './api'
@@ -19,6 +19,7 @@ const navigation = [
   ['Support desk', '/staff/support', Headphones, roles.support],
   ['Finance', '/staff/finance', ChartColumn, roles.finance], ['Website content', '/staff/site', PanelsTopLeft, roles.site],
   ['Pages and guides', '/staff/content', FileText, roles.site], ['Review moderation', '/staff/reviews', Star, [...roles.site, 'branch_manager']],
+  ['Media library', '/staff/media', Images, roles.media],
   ['Expenses', '/staff/expenses', Receipt, roles.expenses], ['Promotions', '/staff/promotions', BadgePercent, roles.owner],
   ['Business settings', '/staff/settings', Settings2, roles.owner],
   ['Audit log', '/staff/audit', ShieldCheck, roles.owner],
@@ -33,7 +34,10 @@ export function StaffShell() {
   if (!user) return <Navigate to={'/sign-in?next=' + encodeURIComponent(location.pathname + location.search)} replace />
   if (user.role === 'customer') return <Navigate to="/account" replace />
   const links = navigation.filter(([, , , access]) => !access || access.includes(user.role)).map(([label, path, icon]) => ({
-    label: path === '/staff/transfers' ? { en: label, fr: 'Transferts entre agences', ar: 'نقل المركبات بين الفروع' }[locale] : label,
+    label: ({
+      '/staff/transfers': { en: label, fr: 'Transferts entre agences', ar: 'نقل المركبات بين الفروع' },
+      '/staff/media': { en: label, fr: 'Médiathèque', ar: 'مكتبة الوسائط' },
+    } as Record<string, Record<typeof locale, string>>)[path]?.[locale] ?? label,
     path,
     icon,
   }))

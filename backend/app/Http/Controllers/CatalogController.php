@@ -45,7 +45,7 @@ class CatalogController extends Controller
             'featured' => 'sometimes|boolean', 'sort' => 'sometimes|in:recommended,price_asc,price_desc,newest',
             'page' => 'sometimes|integer|min:1|max:1000', 'per_page' => 'sometimes|integer|min:1|max:40',
         ]);
-        $query = Vehicle::listed();
+        $query = Vehicle::listed()->with('primaryPhoto');
         $mode = $data['mode'] ?? null;
         $price = $mode === 'buy' ? 'sale_price' : 'daily_rate';
         if ($mode) {
@@ -92,9 +92,10 @@ class CatalogController extends Controller
 
     public function show(string $slug)
     {
-        $vehicle = Vehicle::listed()->where('slug', $slug)->firstOrFail();
+        $vehicle = Vehicle::listed()->with('gallery')->where('slug', $slug)->firstOrFail();
         return [
             'vehicle' => $vehicle,
+            'gallery' => $vehicle->gallery->map(fn ($image) => $image->photo()),
             'options' => DB::table('rental_options')->where('active', true)
                 ->where(fn ($query) => $query->whereNull('category_id')->orWhere('category_id', $vehicle->category_id))->orderBy('id')->get(),
             'busy' => DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('ends_at', '>', now())
