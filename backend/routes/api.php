@@ -11,6 +11,7 @@ use App\Http\Controllers\DocumentsController;
 use App\Http\Controllers\ExpensesController;
 use App\Http\Controllers\FleetController;
 use App\Http\Controllers\InboxController;
+use App\Http\Controllers\MediaController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\QuotationController;
@@ -21,12 +22,15 @@ use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StaffSearchController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\VehicleTransfersController;
+use App\Http\Controllers\VehicleMediaController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::post('webhooks/stripe', [CardController::class, 'webhook'])->middleware('throttle:stripe');
+    Route::get('media/{id}/{variant}', [MediaController::class, 'published'])
+        ->whereUuid('id')->whereIn('variant', ['small', 'large'])->middleware('throttle:media-image');
     Route::get('ready', function () {
         DB::connection()->getPdo();
         return ['status' => 'ready'];
@@ -82,6 +86,13 @@ Route::prefix('v1')->group(function () {
         Route::post('account/notifications/{notification}/read', [InboxController::class, 'read'])->whereUuid('notification');
 
         Route::prefix('staff')->group(function () {
+            Route::get('media', [MediaController::class, 'index']);
+            Route::post('media', [MediaController::class, 'store'])->middleware('throttle:media-upload');
+            Route::get('media/{id}/usage', [MediaController::class, 'usage'])->whereUuid('id');
+            Route::get('media/{id}/{variant}', [MediaController::class, 'preview'])->whereUuid('id')->whereIn('variant', ['small', 'large']);
+            Route::patch('media/{id}', [MediaController::class, 'update'])->whereUuid('id');
+            Route::post('media/{id}/replace', [MediaController::class, 'replace'])->whereUuid('id')->middleware('throttle:media-upload');
+            Route::delete('media/{id}', [MediaController::class, 'destroy'])->whereUuid('id');
             Route::get('search', StaffSearchController::class)->middleware('throttle:staff-search');
             Route::get('dashboard', [AdminController::class, 'dashboard']);
             Route::get('customers', [AdminController::class, 'customers']);
@@ -114,6 +125,8 @@ Route::prefix('v1')->group(function () {
             Route::put('vehicles/{vehicle}', [FleetController::class, 'save']);
             Route::get('vehicles/{vehicle}/documents', [DocumentsController::class, 'vehicleIndex']);
             Route::post('vehicles/{vehicle}/documents', [DocumentsController::class, 'vehicleUpload']);
+            Route::get('vehicles/{vehicle}/gallery', [VehicleMediaController::class, 'show']);
+            Route::put('vehicles/{vehicle}/gallery', [VehicleMediaController::class, 'update']);
             Route::post('vehicles/{vehicle}/status', [FleetController::class, 'status']);
             Route::post('vehicles/{vehicle}/blocks', [FleetController::class, 'block']);
             Route::delete('blocks/{allocation}', [FleetController::class, 'unblock'])->whereNumber('allocation');

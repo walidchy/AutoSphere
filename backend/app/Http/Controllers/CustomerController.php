@@ -10,7 +10,7 @@ class CustomerController extends Controller
 {
     public function favorites(Request $request)
     {
-        return Vehicle::listed()->whereIn('id', fn ($query) => $query->select('vehicle_id')->from('favorites')
+        return Vehicle::listed()->with('primaryPhoto')->whereIn('id', fn ($query) => $query->select('vehicle_id')->from('favorites')
             ->where('user_id', $request->user()->id))->orderBy('id')->get();
     }
 

@@ -23,6 +23,7 @@ export const roles = {
   finance: ['owner', 'accountant'],
   expenses: ['owner', 'accountant', 'branch_manager'],
   fleet: ['owner', 'branch_manager', 'fleet_manager'],
+  media: ['owner', 'branch_manager', 'fleet_manager', 'content_manager'],
   calendar: ['owner', 'branch_manager', 'fleet_manager', 'rental_agent', 'sales_agent'],
   sales: ['owner', 'branch_manager', 'sales_agent', 'accountant'],
   customers: ['owner', 'branch_manager', 'rental_agent', 'support'],

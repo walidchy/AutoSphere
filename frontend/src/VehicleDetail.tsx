@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Dialog } from 'radix-ui'
-import { CalendarDays, CarFront, Check, Fuel, Gauge, MapPin, Maximize, Users, X } from 'lucide-react'
+import { CalendarDays, CarFront, Check, Fuel, Gauge, MapPin, Users } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
 import { BranchServiceDetails } from './BranchDetails'
@@ -9,13 +8,14 @@ import { useCommerceCopy } from './commerceCopy'
 import { useLocale } from './locale'
 import { PublishedReviews } from './Content'
 import { readVehicles } from './shortlist'
-import type { Booking, Lead, Meta, Quote, RentalOption, Vehicle } from './types'
+import { VehicleGallery } from './VehicleGallery'
+import type { Booking, Lead, MediaPhoto, Meta, Quote, RentalOption, Vehicle } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Select, Status } from './ui'
 
 type RentalSelection = { vehicle_id: number; class_category_id?: never } | { class_category_id: number; vehicle_id?: never }
 export type RentalInput = RentalSelection & { branch_id: number; return_branch_id: number; starts_at: string; ends_at: string; options: number[]; coupon?: string }
 
-type Details = { vehicle: Vehicle; options: RentalOption[]; busy: { starts_at: string; ends_at: string }[] }
+type Details = { vehicle: Vehicle; gallery?: MediaPhoto[]; options: RentalOption[]; busy: { starts_at: string; ends_at: string }[] }
 
 export function QuoteSummary({ quote }: { quote: Quote }) {
   const label = useCommerceCopy()
@@ -173,14 +173,8 @@ export function VehicleDetail() {
     </div>
     <div className="detail-layout">
       <div className="stack">
-        {vehicle.image ? <Dialog.Root><div className="detail-image"><img src={vehicle.image} alt={vehicle.brand + ' ' + vehicle.model} />
-          <Dialog.Trigger asChild><button className="icon-button" aria-label="Open photo fullscreen"><Maximize size={20} /></button></Dialog.Trigger></div>
-          <Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content className="photo-dialog">
-            <Dialog.Title className="sr-only">{vehicle.brand} {vehicle.model}</Dialog.Title>
-            <Dialog.Description className="sr-only">Vehicle photograph</Dialog.Description>
-            <img src={vehicle.image} alt={vehicle.brand + ' ' + vehicle.model} /><Dialog.Close asChild><button className="icon-button" aria-label="Close gallery"><X /></button></Dialog.Close>
-          </Dialog.Content></Dialog.Portal></Dialog.Root> : <div className="vehicle-placeholder detail-image"><CarFront size={60} /><span>Photo unavailable</span></div>}
-        {meta?.demo && vehicle.image && <small className="muted">Illustrative model photo · Condition photos are supplied by the branch.</small>}
+        <VehicleGallery key={vehicle.id} photos={detail.data.gallery || []} fallback={vehicle.image} model={vehicle.brand + ' ' + vehicle.model} />
+        {meta?.demo && vehicle.image && !detail.data.gallery?.length && <small className="muted">Illustrative model photo · Condition photos are supplied by the branch.</small>}
         <div className="spec-tiles">
           {vehicle.fuel && <div><Fuel /><span>Fuel<strong>{vehicle.fuel}</strong></span></div>}
           {vehicle.transmission && <div><Gauge /><span>Transmission<strong>{vehicle.transmission}</strong></span></div>}

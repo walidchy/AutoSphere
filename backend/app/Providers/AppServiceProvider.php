@@ -26,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('account-mail', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
         RateLimiter::for('stripe', fn (Request $request) => Limit::perMinute(300)->by($request->ip()));
         RateLimiter::for('catalog', fn (Request $request) => Limit::perMinute(100)->by($request->ip()));
+        RateLimiter::for('media-image', fn (Request $request) => Limit::perMinute(360)->by($request->ip()));
+        RateLimiter::for('media-upload', fn (Request $request) => Limit::perMinute(20)->by($request->user()?->id ?? $request->ip()));
         RateLimiter::for('quote', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
         RateLimiter::for('newsletter', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
         RateLimiter::for('ready', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));

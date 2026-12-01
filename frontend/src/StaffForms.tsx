@@ -5,6 +5,7 @@ import { api, useMeta, useSession } from './api'
 import { BranchServiceFields, branchServiceValues } from './BranchDetails'
 import { useCommerceCopy } from './commerceCopy'
 import { DocumentPanel } from './DocumentPanel'
+import { StaffGallery } from './StaffGallery'
 import type { Booking, Branch, Category, Content, Page, Quote, RentalOption, User, Vehicle } from './types'
 import { ErrorBox, Field, Loading, money, nice, Paging, Select, Status } from './ui'
 import { QuoteSummary, type RentalInput } from './VehicleDetail'
@@ -107,7 +108,8 @@ export function StaffFleet() {
     {vehicleId && <Link className="text-button" to="/staff/fleet">Show all vehicles</Link>}
     {create && <VehicleEditor key="new" done={() => setParams({})} />}
     {!create && edit && <VehicleEditor key={edit.id} vehicle={edit} done={() => setEdit(null)} />}
-    {!create && edit && <DocumentPanel key={edit.id} subject="vehicles" id={edit.id} staff />}
+    {!create && edit && <DocumentPanel key={'documents-' + edit.id} subject="vehicles" id={edit.id} staff />}
+    {!create && edit && <StaffGallery key={'gallery-' + edit.id} vehicle={edit} />}
     {!create && commitment && <VehicleOperations key={commitment.id} vehicle={commitment} done={() => setOperation(null)} />}
     {fleet.isPending ? <Loading /> : <ErrorBox error={fleet.error} />}
     {fleet.data && (fleet.data.data.length ? <div className="table-scroll"><table><thead><tr><th>Vehicle</th><th>Branch</th><th>Status</th><th>Rental</th><th>Actions</th></tr></thead>

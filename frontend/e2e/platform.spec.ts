@@ -422,3 +422,44 @@ test('an enabled vehicle class assigns a physical rental at the quoted price', a
   await page.getByRole('link', { name: 'View reservation' }).click()
   await expect(page.getByText('Reserved by class · Compact')).toBeVisible()
 })
+
+test('staff upload and reorder photos that render on the public listing', async ({ page }) => {
+  if (!password) throw new Error('Set AUTOSPHERE_DEMO_PASSWORD for the isolated browser demo.')
+  const tag = Date.now()
+  const front = 'Showroom front ' + tag
+  const side = 'Showroom side ' + tag
+  await signIn(page, 'owner@autosphere.test', password)
+  await expect(page.getByRole('heading', { name: 'Operations dashboard' })).toBeVisible()
+  await page.getByRole('link', { name: 'Media library', exact: true }).click()
+  const upload = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Upload image' }) })
+  for (const [title, file] of [[front, 'bmw.webp'], [side, 'defender.webp']]) {
+    await upload.getByLabel('Image title').fill(title)
+    await upload.getByLabel('Alternative text').fill(title)
+    await upload.getByRole('textbox', { name: 'Collection', exact: true }).fill('Browser gallery')
+    await upload.getByLabel('Image file').setInputFiles(path.resolve('public/images', file))
+    await upload.getByRole('button', { name: 'Upload image', exact: true }).click()
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  }
+  await page.getByRole('link', { name: 'Fleet inventory', exact: true }).click()
+  const row = page.getByRole('row').filter({ hasText: 'AS-V003' })
+  await row.getByRole('button', { name: 'Edit', exact: true }).click()
+  const gallery = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Listing photo gallery' }) })
+  for (const title of [front, side]) {
+    await gallery.getByRole('button', { name: 'Choose from media library', exact: true }).click()
+    await gallery.getByRole('button', { name: title, exact: true }).click()
+  }
+  await gallery.getByRole('button', { name: 'Move earlier · ' + side, exact: true }).click()
+  await gallery.getByRole('button', { name: 'Save gallery' }).click()
+  await expect(gallery.getByRole('button', { name: 'Save gallery' })).toBeDisabled()
+
+  await page.goto('/vehicle/bmw-m4-as-v003')
+  const active = page.locator('.detail-image').getByRole('img', { name: side, exact: true })
+  await expect(active).toBeVisible()
+  await expect.poll(() => active.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Open photo fullscreen' }).click()
+  const viewer = page.getByRole('dialog')
+  await viewer.getByRole('button', { name: 'Next photo' }).click()
+  await expect(viewer.getByRole('img', { name: front, exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(viewer).toBeHidden()
+})

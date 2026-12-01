@@ -17,6 +17,7 @@ import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
 const StaffFinance = lazy(() => import('./StaffFinance'))
 const StaffAudit = lazy(() => import('./StaffAudit'))
 const StaffTransfers = lazy(() => import('./StaffTransfers'))
+const StaffMedia = lazy(() => import('./StaffMedia'))
 const Auth = lazy(() => import('./Auth').then(module => ({ default: module.Auth })))
 const PasswordRecovery = lazy(() => import('./PasswordRecovery'))
 const Offers = lazy(() => import('./Marketing').then(module => ({ default: module.Offers })))
@@ -109,6 +110,7 @@ export function App() {
         <Route path="bookings/:id" element={<RoleGate access={roles.booking}><BookingView staff /></RoleGate>} />
         <Route path="calendar" element={<RoleGate access={roles.calendar}><StaffCalendar /></RoleGate>} />
         <Route path="transfers" element={<RoleGate access={roles.fleet}><StaffTransfers /></RoleGate>} />
+        <Route path="media" element={<RoleGate access={roles.media}><StaffMedia /></RoleGate>} />
         <Route path="sales" element={<RoleGate access={roles.sales}><StaffSales /></RoleGate>} />
         <Route path="customers" element={<RoleGate access={roles.customers}><StaffCustomers /></RoleGate>} />
         <Route path="support" element={<RoleGate access={roles.support}><SupportList staff /></RoleGate>} />

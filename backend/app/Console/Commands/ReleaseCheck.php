@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\CardGateway;
 use App\Services\CustomerUpdates;
+use App\Services\MediaImages;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,8 @@ class ReleaseCheck extends Command
         $check('PostgreSQL connection and migrations', fn () => DB::getDriverName() === 'pgsql'
             && DB::selectOne('select 1 as alive')->alive && Schema::hasTable('notifications') && Schema::hasTable('card_checkouts')
             && Schema::hasTable('vehicle_transfers') && Schema::hasColumn('branches', 'opening_hours')
-            && Schema::hasColumn('bookings', 'requested_category_id'));
+            && Schema::hasColumn('bookings', 'requested_category_id') && Schema::hasTable('media_assets'));
+        $check('GD with WebP image processing', MediaImages::supported(...));
         $check('Session table', fn () => config('session.driver') !== 'database' || Schema::hasTable(config('session.table')));
         $check('Database queue and failed jobs tables', fn () => config('queue.default') !== 'database'
             || (Schema::hasTable('jobs') && Schema::hasTable('failed_jobs')));

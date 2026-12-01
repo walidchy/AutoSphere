@@ -16,7 +16,7 @@ type Mode = 'rent' | 'buy'
 function VehicleImage({ vehicle }: { vehicle: Vehicle }) {
   const label = useCommerceCopy()
   return vehicle.image
-    ? <img loading="lazy" src={vehicle.image} alt={vehicle.brand + ' ' + vehicle.model} />
+    ? <img loading="lazy" src={vehicle.image} alt={vehicle.image_alt || (vehicle.brand + ' ' + vehicle.model)} />
     : <div className="vehicle-placeholder"><CarFront size={42} strokeWidth={1.2} /><span>{label('photo')}</span></div>
 }
 

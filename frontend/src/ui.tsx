@@ -35,8 +35,8 @@ export function Status({ value }: { value: string }) {
 export function Paging({ current, last, go }: { current: number; last: number; go: (page: number) => void }) {
   if (last <= 1) return null
   return <nav className="pagination" aria-label="Pagination">
-    <button className="icon-button" aria-label="Previous page" disabled={current <= 1} onClick={() => go(current - 1)}><ChevronLeft size={18} /></button>
+    <button type="button" className="icon-button" aria-label="Previous page" disabled={current <= 1} onClick={() => go(current - 1)}><ChevronLeft size={18} /></button>
     <span>Page {current} of {last}</span>
-    <button className="icon-button" aria-label="Next page" disabled={current >= last} onClick={() => go(current + 1)}><ChevronRight size={18} /></button>
+    <button type="button" className="icon-button" aria-label="Next page" disabled={current >= last} onClick={() => go(current + 1)}><ChevronRight size={18} /></button>
   </nav>
 }
