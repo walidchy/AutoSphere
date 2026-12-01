@@ -92,4 +92,4 @@ PHPUnit requires an isolated `autosphere_test` database. For Playwright, migrate
 
 AutoSphere uses PostgreSQL exclusion constraints and transaction locks to protect booking capacity, including concurrent requests for a vehicle class. The card integration is disabled by default and has local test coverage for signed webhooks, settlement, cancellation, and refunds. Hosted payment verification, real email, and public deployment remain deferred.
 
-[Development progress](PROGRESS.md) · [API reference](docs/API.md) · [Deployment](docs/DEPLOYMENT.md) · [Payments](docs/PAYMENTS.md) · [Security](SECURITY.md) · [Photography credits](docs/PHOTO_CREDITS.md)
+[API reference](docs/API.md) · [Deployment](docs/DEPLOYMENT.md) · [Payments](docs/PAYMENTS.md) · [Security](SECURITY.md) · [Photography credits](docs/PHOTO_CREDITS.md)

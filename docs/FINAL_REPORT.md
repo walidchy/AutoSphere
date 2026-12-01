@@ -143,7 +143,7 @@ Each numbered requirement in the brief counts once. The strict completion percen
 | 65. Release verification | Partially implemented | Composer and npm audits and scoped business tests ran locally. Formal security review, HTTPS hardening, and restore drills remain open. |
 | 66. Deployment preparation | Completed and verified | Local setup and deployment paths, health checks, queue/scheduler commands, backups, and rollback are documented. |
 | 67. Recovery and monitoring | Partially implemented | Readiness, request IDs, and scheduled commands are present. Production monitoring and tested disaster recovery remain open. |
-| 68. Repository structure | Completed and verified | Repository layout, ignore rules, lockfiles, progress log, CI definitions, and project documentation are present. |
+| 68. Repository structure | Completed and verified | Repository layout, ignore rules, lockfiles, CI definitions, and consolidated project documentation are present. |
 | 69. Roadmap | Partially implemented | Functional slices cover multiple phases. The remaining phase requirements are tracked in this report. |
 | 70. Autonomous development | Completed and verified | Development used a dedicated local database and verified milestones are tracked in the workspace. |
 | 71. Screenshots | Partially implemented | Captured actual desktop, mobile, marketplace, customer, rental, and staff screens. Some requested views depend on features still open. |
