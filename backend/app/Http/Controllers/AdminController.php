@@ -176,8 +176,12 @@ class AdminController extends Controller
                         409, 'Complete or cancel this branch’s open transfers before deactivating it.');
                 } else {
                     foreach ($commitments->where('ends_at', '>=', now())->cursor() as $booking) {
-                        $closesPickup = $booking->branch_id === $id && $booking->starts_at->isFuture() && !$branch->openAt($booking->starts_at);
-                        $closesReturn = $booking->return_branch_id === $id && !$branch->openAt($booking->ends_at);
+                        $dates = new \App\Services\RentalDates($booking->starts_at, $booking->ends_at);
+                        $occupied = \App\Services\RentalTransport::occupancy($dates, $booking->price_snapshot['transport'] ?? []);
+                        $closesPickup = $booking->branch_id === $id && $dates->start->isFuture()
+                            && (!$branch->openAt($dates->start) || !$branch->openAt($occupied->start));
+                        $closesReturn = $booking->return_branch_id === $id
+                            && (!$branch->openAt($dates->end) || !$branch->openAt($occupied->end));
                         abort_if($closesPickup || $closesReturn, 409, __('autosphere.branch_hours_commitment'));
                     }
                 }

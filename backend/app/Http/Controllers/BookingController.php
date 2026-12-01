@@ -11,6 +11,8 @@ use App\Services\Bookings;
 use App\Services\Finance;
 use App\Services\RentalDates;
 use App\Services\RentalWorkflow;
+use App\Services\RentalTransport;
+use App\Services\TransportWorkflow;
 use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,9 +49,13 @@ class BookingController extends Controller
         } else {
             $query->where('user_id', $request->user()->id);
         }
-        $status = $request->validate(['status' => 'sometimes|string|max:32'])['status'] ?? null;
+        $filters = $request->validate(['status' => 'sometimes|string|max:32', 'transport' => 'sometimes|boolean']);
+        $status = $filters['status'] ?? null;
         if ($status) {
             $query->where('status', $status);
+        }
+        if ($filters['transport'] ?? false) {
+            $query->whereNotNull('transport_addresses');
         }
         return $query->latest()->orderByDesc('id')->paginate(25);
     }
@@ -59,6 +65,7 @@ class BookingController extends Controller
         $this->authorizeBooking($request, $booking);
         return [
             'booking' => $booking->load('vehicle'),
+            'transport' => RentalTransport::visibleDetails($request->user(), $booking),
             'business_dates' => [
                 'starts_at' => $booking->starts_at->setTimezone(config('autosphere.timezone'))->format('Y-m-d\TH:i'),
                 'ends_at' => $booking->ends_at->setTimezone(config('autosphere.timezone'))->format('Y-m-d\TH:i'),
@@ -127,6 +134,19 @@ class BookingController extends Controller
             'reason' => 'required_if:type,rental_refund,deposit_release|nullable|string|max:255',
         ]);
         return response()->json($finance->record($request->user(), $booking, $data), 200);
+    }
+
+    public function transport(Request $request, Booking $booking, TransportWorkflow $workflow)
+    {
+        $data = $request->validate([
+            'action' => 'required|in:dispatch,recover,collect',
+            'odometer' => 'required_if:action,collect|integer|min:0|max:3000000',
+            'energy' => 'required_if:action,collect|integer|min:0|max:100',
+            'condition' => 'required_if:action,collect|string|max:1000',
+            'acknowledged' => 'accepted_if:action,collect',
+        ]);
+
+        return $workflow->record($request->user(), $booking, $data);
     }
 
     public function invoice(Request $request, Booking $booking)

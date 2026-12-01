@@ -1,6 +1,17 @@
 <?php
 
 return [
+    'transport_area' => 'Choose an active zone for the selected branch and postal code.',
+    'transport_advance' => 'Choose a time that allows the vehicle to travel from the branch.',
+    'transport_fee_required' => 'This zone must offer delivery or collection.',
+    'transport_missing' => 'This service is unavailable for the reservation.',
+    'transport_state' => 'The vehicle is not ready for this transport action.',
+    'transport_dispatch_window' => 'Dispatch is available within the scheduled transport window.',
+    'transport_odometer' => 'The odometer cannot be lower than the last recorded reading.',
+    'transport_dispatch_first' => 'Dispatch the vehicle before recording the handover.',
+    'transport_collect_first' => 'Record collection at the customer\'s address before checking the vehicle in.',
+    'transport_recover_first' => 'Record the vehicle\'s return to the branch before closing the reservation.',
+    'transport_change_unavailable' => 'The current transport stage prevents changing the rental dates.',
     'class_disabled' => 'This category is unavailable for class reservations.',
     'class_unavailable' => 'No vehicle in this class is available for the selected itinerary.',
     'branch_pickup_closed' => 'Choose a pickup time during this branch’s opening hours.',
@@ -10,6 +21,8 @@ return [
     'update_subject' => 'AutoSphere account update',
     'open_account' => 'Open your account',
     'updates' => [
+        'vehicle_dispatched' => 'Your vehicle has left the branch for delivery.',
+        'vehicle_collected' => 'Your vehicle has been collected.',
         'booking_requested' => 'Your rental request has been received.',
         'pickup_reminder' => 'Your rental pickup is scheduled within the next 24 hours.',
         'booking_status' => 'Your rental reservation status changed.',

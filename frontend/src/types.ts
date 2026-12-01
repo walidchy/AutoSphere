@@ -10,7 +10,11 @@ export type Category = { id: number; name: string; slug: string; class_reservati
 export type Content = { title: string; subtitle: string; collection_heading: string; story_heading: string; story_body: string }
 export type MediaPhoto = { id: string; title: string; alt: string; small: string; large: string }
 export type MediaAsset = MediaPhoto & { branch_id: number | null; collection: string | null; width: number; height: number; created_at: string }
-export type Meta = { branches: Branch[]; categories: Category[]; brands: string[]; demo: boolean; currency: string; timezone: string; business_date: string; terms: string; homepage: Partial<Content>; verify_email: boolean; email_delivery: boolean }
+export type TransportLeg = 'delivery' | 'collection'
+export type DeliveryZone = { id: number; branch_id: number; name: string; postal_prefix: string; delivery_fee: number | null; collection_fee: number | null; travel_minutes: number; active?: boolean }
+export type TransportInput = Partial<Record<TransportLeg, { zone_id: number; address: string; postcode: string }>>
+export type TransportDetails = Partial<Record<TransportLeg, { address: string; postcode: string; recorded_at: string | null }>>
+export type Meta = { branches: Branch[]; categories: Category[]; brands: string[]; demo: boolean; currency: string; timezone: string; business_date: string; terms: string; homepage: Partial<Content>; verify_email: boolean; email_delivery: boolean; delivery_zones?: DeliveryZone[] }
 export type Vehicle = {
   id: number; branch_id: number; category_id: number; reference: string; slug: string; brand: string; model: string; year: number;
   condition: 'new' | 'used'; transmission: string | null; fuel: string | null; seats: number | null; mileage: number;
@@ -18,11 +22,11 @@ export type Vehicle = {
   deposit: number; buffer_minutes: number; status: string; published: boolean; featured: boolean; image: string | null; image_alt?: string | null; description: string | null;
 }
 export type RentalOption = { id: number; category_id: number | null; name: string; price: number; per_day: boolean; active: boolean }
-export type Quote = { currency: string; days: number; hours?: number; base: number; options: { id: number; name: string; amount: number }[]; total: number; deposit: number; included_km: number; discount?: number; promotion?: { id: number; name: string; code: string } }
+export type Quote = { currency: string; days: number; hours?: number; base: number; options: { id: number; name: string; amount: number }[]; total: number; deposit: number; included_km: number; discount?: number; promotion?: { id: number; name: string; code: string }; transport?: Partial<Record<TransportLeg, { name: string; fee: number; minutes: number }>> }
 export type Booking = { id: number; reference: string; vehicle: Vehicle; user_id: number; branch_id: number; return_branch_id: number; requested_category_id: number | null; phone: string; starts_at: string; ends_at: string; status: string; price_snapshot: Quote; payment_method: string; terms_snapshot: { rental: string } }
 export type Lead = { id: number; reference: string; brand: string; model: string; kind: string; status: string; branch_id: number; appointment_at: string | null; message: string | null }
 export type Ticket = { id: number; subject: string; message: string; status: string; branch_id: number | null }
 export type Page<T> = { data: T[]; current_page: number; last_page: number; total: number }
 export type CalendarEntry = { id: number; kind: string; starts_at: string; ends_at: string; label: string | null; brand: string; model: string; reference: string; branch_id: number }
 export type BookingChange = { id: number; starts_at: string; ends_at: string; reason: string; status: string; review_notes: string | null; price: Quote }
-export type BookingDetail = { booking: Booking; events: { from_status: string; to_status: string; created_at: string }[]; balance: { paid: number; held: number }; invoice: string | null; changes: BookingChange[]; business_dates: { starts_at: string; ends_at: string } }
+export type BookingDetail = { booking: Booking; events: { from_status: string; to_status: string; created_at: string }[]; balance: { paid: number; held: number }; invoice: string | null; changes: BookingChange[]; business_dates: { starts_at: string; ends_at: string }; transport: TransportDetails }

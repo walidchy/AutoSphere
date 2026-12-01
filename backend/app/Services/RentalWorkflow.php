@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Booking;
 use App\Models\User;
 use App\Models\Vehicle;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 final class RentalWorkflow
@@ -38,12 +39,15 @@ final class RentalWorkflow
             abort_unless(in_array($next, self::TRANSITIONS[$from] ?? [], true), 409, 'This transition is unavailable for the current status.');
             abort_if(in_array($next, ['confirmed', 'ready_for_pickup'], true) && $booking->ends_at->isPast(), 409, 'The scheduled return has passed.');
             abort_if(in_array($next, ['no_show', 'overdue'], true) && ($next === 'no_show' ? $booking->starts_at : $booking->ends_at)->isFuture(), 422, 'The scheduled deadline has yet to pass.');
+            abort_if($next === 'overdue' && isset($booking->transport_progress['collection']), 409, __('autosphere.transport_state'));
 
             if ($next === 'confirmed') {
                 $updated = DB::table('allocations')->where('booking_id', $booking->id)->where('kind', 'hold')
                     ->where('expires_at', '>', now())->update(['kind' => 'rental', 'expires_at' => null, 'updated_at' => now()]);
                 abort_unless($updated === 1, 409, 'The reservation hold has expired.');
             } elseif (in_array($next, ['cancelled', 'rejected', 'no_show'], true)) {
+                abort_if($booking->status === 'ready_for_pickup' && isset($booking->transport_progress['delivery']),
+                    409, __('autosphere.transport_recover_first'));
                 abort_if($this->finance->checkoutOpen($booking), 409, 'Wait for the card checkout to settle or expire before closing this reservation.');
                 DB::table('allocations')->where('booking_id', $booking->id)->delete();
             } elseif ($next === 'active_rental') {
@@ -74,7 +78,10 @@ final class RentalWorkflow
 
     private function pickup(Booking $booking, Vehicle $vehicle, array $details): void
     {
-        abort_unless($vehicle->branch_id === $booking->branch_id && $vehicle->status === 'available' && !$booking->ends_at->isPast()
+        $delivery = isset($booking->price_snapshot['transport']['delivery']);
+        abort_if($delivery && !isset($booking->transport_progress['delivery']), 409, __('autosphere.transport_dispatch_first'));
+        $expectedStatus = $delivery ? RentalTransport::OUTBOUND : 'available';
+        abort_unless($vehicle->branch_id === $booking->branch_id && $vehicle->status === $expectedStatus && !$booking->ends_at->isPast()
             && !$booking->starts_at->greaterThan(now()->addMinutes(30)), 409, 'The vehicle is unavailable for handover at this time.');
         abort_if(DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('id', '!=',
             DB::table('allocations')->where('booking_id', $booking->id)->value('id'))
@@ -91,10 +98,15 @@ final class RentalWorkflow
 
     private function checkIn(Booking $booking, Vehicle $vehicle, array $details): array
     {
-        abort_unless($vehicle->status === 'rented' && $details['odometer'] >= $vehicle->mileage, 422, 'Check the vehicle assignment and odometer reading.');
-        $used = $details['odometer'] - $vehicle->mileage;
-        $late = max(0, now()->timestamp - $booking->ends_at->timestamp);
         $price = $booking->price_snapshot;
+        $collected = $booking->transport_progress['collection'] ?? null;
+        abort_if(isset($price['transport']['collection']) && !$collected, 409, __('autosphere.transport_collect_first'));
+        $mileage = $collected['odometer'] ?? $details['odometer'];
+        abort_unless($vehicle->status === 'rented' && $mileage >= $vehicle->mileage && $details['odometer'] >= $mileage,
+            422, 'Check the vehicle assignment and odometer reading.');
+        $used = $mileage - $vehicle->mileage;
+        $handback = $collected ? CarbonImmutable::parse($collected['at']) : now();
+        $late = max(0, $handback->timestamp - $booking->ends_at->timestamp);
         $vehicle->update(['status' => 'inspection', 'mileage' => $details['odometer'], 'branch_id' => $booking->return_branch_id]);
 
         return ['distance' => $used, 'mileage_charge' => max(0, $used - $price['included_km']) * $price['extra_km_price'],

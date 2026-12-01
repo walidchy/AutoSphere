@@ -20,6 +20,9 @@ table{margin-top:26px;width:100%;border-collapse:collapse} td{padding:13px;borde
         @foreach ($snapshot['options'] as $option)
             <tr><td>{{ $option['name'] }}</td><td>{{ number_format($option['amount'] / 100, 2) }} {{ $snapshot['currency'] }}</td></tr>
         @endforeach
+        @foreach ($snapshot['transport'] ?? [] as $leg => $route)
+            <tr><td>{{ $leg === 'delivery' ? 'Vehicle delivery' : 'Return collection' }} · {{ $route['name'] }}</td><td>{{ number_format($route['fee'] / 100, 2) }} {{ $snapshot['currency'] }}</td></tr>
+        @endforeach
     @endif
     <tr><td>{{ $label }}</td><td>{{ number_format($snapshot[$key] / 100, 2) }} {{ $snapshot['currency'] }}</td></tr>
 @endforeach

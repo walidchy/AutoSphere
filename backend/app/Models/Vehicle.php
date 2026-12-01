@@ -21,7 +21,7 @@ class Vehicle extends Model
 
     public function scopeListed(Builder $query): Builder
     {
-        return $query->where('published', true)->whereNotIn('status', ['sold', 'archived', 'in_transit'])
+        return $query->where('published', true)->whereNotIn('status', ['sold', 'archived', 'in_transit', \App\Services\RentalTransport::OUTBOUND])
             ->whereIn('branch_id', fn ($branches) => $branches->select('id')->from('branches')->where('active', true));
     }
 

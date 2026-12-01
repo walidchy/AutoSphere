@@ -6,6 +6,7 @@ import { BranchServiceFields, branchServiceValues } from './BranchDetails'
 import { useCommerceCopy } from './commerceCopy'
 import { DocumentPanel } from './DocumentPanel'
 import { StaffGallery } from './StaffGallery'
+import { TransportFields, transportFrom } from './RentalTransport'
 import type { Booking, Branch, Category, Content, Page, Quote, RentalOption, User, Vehicle } from './types'
 import { ErrorBox, Field, Loading, money, nice, Paging, Select, Status } from './ui'
 import { QuoteSummary, type RentalInput } from './VehicleDetail'
@@ -130,6 +131,7 @@ export function NewStaffBooking() {
   const [customer, setCustomer] = useState(params.get('customer') || '')
   const [email, setEmail] = useState('')
   const [branch, setBranch] = useState(String(user?.branch_id || meta?.branches[0]?.id || ''))
+  const [returnBranch, setReturnBranch] = useState('')
   const [search, setSearch] = useState('')
   const [vehicle, setVehicle] = useState('')
   const [draft, setDraft] = useState<{ input: RentalInput; customer_id: number; phone: string; key: string }>()
@@ -153,18 +155,23 @@ export function NewStaffBooking() {
       <form className="stack" onChange={() => { estimate.reset(); setDraft(undefined) }} onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
-        const input = { vehicle_id: Number(vehicle), branch_id: Number(branch), return_branch_id: Number(text(form, 'return_branch_id') || branch), starts_at: text(form, 'starts_at'), ends_at: text(form, 'ends_at'), options: [] }
+        const input = { vehicle_id: Number(vehicle), branch_id: Number(branch), return_branch_id: Number(returnBranch || branch),
+          starts_at: text(form, 'starts_at'), ends_at: text(form, 'ends_at'), options: [], ...transportFrom(form) }
         setDraft({ input, customer_id: Number(customer), phone: text(form, 'phone'), key: crypto.randomUUID() })
         estimate.mutate(input)
       }}>
         <div className="form-grid">
           <Field label="Pickup branch"><Select value={branch} onChange={event => { setBranch(event.target.value); setVehicle('') }} required><option value="">Select a branch</option>{branches?.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
-          <Field label="Return branch"><Select name="return_branch_id"><option value="">Same as pickup</option>{meta?.branches.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
+          <Field label="Return branch"><Select value={returnBranch} onChange={event => setReturnBranch(event.target.value)}><option value="">Same as pickup</option>{meta?.branches.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</Select></Field>
           <Field label="Filter vehicles"><input value={search} onChange={event => { setSearch(event.target.value); setVehicle('') }} maxLength={80} placeholder="Make or model" /></Field>
           <Field label="Vehicle"><Select value={vehicle} onChange={event => setVehicle(event.target.value)} required><option value="">Select a vehicle</option>{vehicles.data?.data.map(item => <option value={item.id} key={item.id}>{item.reference} · {item.brand} {item.model}</option>)}</Select></Field>
           <Field label="Customer phone"><input name="phone" type="tel" minLength={7} maxLength={32} required /></Field>
           <Field label="Pickup (business time)"><input type="datetime-local" name="starts_at" required /></Field>
           <Field label="Return (business time)"><input type="datetime-local" name="ends_at" required /></Field>
+        </div>
+        <div className="form-grid">
+          <TransportFields key={'delivery-' + branch} leg="delivery" zones={meta?.delivery_zones} branch={Number(branch)} currency={meta?.currency} />
+          <TransportFields key={'collection-' + (returnBranch || branch)} leg="collection" zones={meta?.delivery_zones} branch={Number(returnBranch || branch)} currency={meta?.currency} />
         </div>
         <ErrorBox error={vehicles.error || estimate.error} /><button className="button primary" disabled={estimate.isPending}>Check availability and price</button>
       </form>

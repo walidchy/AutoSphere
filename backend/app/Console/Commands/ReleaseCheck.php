@@ -36,7 +36,8 @@ class ReleaseCheck extends Command
         $check('PostgreSQL connection and migrations', fn () => DB::getDriverName() === 'pgsql'
             && DB::selectOne('select 1 as alive')->alive && Schema::hasTable('notifications') && Schema::hasTable('card_checkouts')
             && Schema::hasTable('vehicle_transfers') && Schema::hasColumn('branches', 'opening_hours')
-            && Schema::hasColumn('bookings', 'requested_category_id') && Schema::hasTable('media_assets'));
+            && Schema::hasColumn('bookings', 'requested_category_id') && Schema::hasTable('media_assets')
+            && Schema::hasTable('delivery_zones') && Schema::hasColumn('bookings', 'transport_progress'));
         $check('GD with WebP image processing', MediaImages::supported(...));
         $check('Session table', fn () => config('session.driver') !== 'database' || Schema::hasTable(config('session.table')));
         $check('Database queue and failed jobs tables', fn () => config('queue.default') !== 'database'

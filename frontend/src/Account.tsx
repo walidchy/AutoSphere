@@ -12,7 +12,9 @@ import { PaymentHistory } from './PaymentHistory'
 import { ReviewForm } from './Content'
 import { SalesQuotations } from './SalesQuotations'
 import { SalePayments } from './SalePayments'
-import type { Booking, BookingDetail, Lead, Page, User } from './types'
+import { TransportPanel } from './RentalTransport'
+import { useTransportCopy } from './transportCopy'
+import type { Booking, BookingDetail, Lead, Page, TransportDetails, User } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Paging, Select, Status } from './ui'
 import { QuoteSummary } from './VehicleDetail'
 
@@ -80,19 +82,27 @@ export function AccountHome() {
 }
 
 export function BookingsList({ staff = false }: { staff?: boolean }) {
+  const deliveryCopy = useTransportCopy()
   const [params, setParams] = useSearchParams()
   const { data: user } = useSession()
   const { data: meta } = useMeta()
   const page = Number(params.get('page') || 1)
   const status = params.get('status') || ''
+  const transport = staff && params.get('transport') === '1'
+  const filters = { ...(status ? { status } : {}), ...(transport ? { transport: '1' } : {}) }
   const root = staff ? 'staff' : 'customer'
   const result = useQuery({
-    queryKey: [root, 'bookings', page, status],
-    queryFn: () => api<Page<Booking>>('/' + root + '/bookings?' + new URLSearchParams({ page: String(page), ...(status ? { status } : {}) })),
+    queryKey: [root, 'bookings', page, status, transport],
+    queryFn: () => api<Page<Booking>>('/' + root + '/bookings?' + new URLSearchParams({ page: String(page), ...filters })),
   })
   return <><div className="page-heading"><div className="section-head"><div><h1>Reservations</h1><p>{staff ? 'Review booking requests and manage pickup and return.' : 'Track the status of your rentals.'}</p></div>
       {staff && user && roles.rental.includes(user.role) && <Link className="button primary" to="/staff/bookings/new">New reservation</Link>}</div></div>
-    <div className="result-toolbar"><span>{result.data?.total ?? 0} reservations</span><Select aria-label="Reservation status" value={status} onChange={event => setParams(event.target.value ? { status: event.target.value } : {})}>
+    <div className="result-toolbar"><span>{result.data?.total ?? 0} reservations</span>
+      {staff && <label className="check-line"><input type="checkbox" checked={transport}
+        onChange={event => setParams({ ...(status ? { status } : {}), ...(event.target.checked ? { transport: '1' } : {}) })} />{deliveryCopy.only}</label>}
+      <Select aria-label="Reservation status" value={status} onChange={event => setParams({
+        ...(transport ? { transport: '1' } : {}), ...(event.target.value ? { status: event.target.value } : {}),
+      })}>
       <option value="">All statuses</option>{['pending_confirmation', 'confirmed', 'ready_for_pickup', 'active_rental', 'overdue', 'returned', 'under_inspection', 'completed', 'cancelled', 'expired'].map(value => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}
     </Select></div>
     {result.isPending ? <Loading /> : <ErrorBox error={result.error} />}
@@ -101,7 +111,7 @@ export function BookingsList({ staff = false }: { staff?: boolean }) {
         <tbody>{result.data.data.map(booking => <tr key={booking.id}><td><Link to={(staff ? '/staff' : '/account') + '/bookings/' + booking.id}>{booking.reference}</Link></td>
           <td>{booking.vehicle.brand} {booking.vehicle.model}</td><td>{dateLabel(booking.starts_at, meta?.timezone)}</td><td><Status value={booking.status} /></td>
           <td>{money(booking.price_snapshot.total, booking.price_snapshot.currency)}</td></tr>)}</tbody></table></div>
-      <Paging current={page} last={result.data.last_page} go={next => setParams({ ...(status ? { status } : {}), page: String(next) })} />
+      <Paging current={page} last={result.data.last_page} go={next => setParams({ ...filters, page: String(next) })} />
     </> : result.isSuccess && <div className="empty">No reservations in this view.</div>}
   </>
 }
@@ -119,10 +129,16 @@ const actions: Record<string, string> = {
   returned: 'Record return', under_inspection: 'Start inspection', completed: 'Complete rental and issue invoice',
 }
 
-function WorkflowForm({ booking, root, staff, user }: { booking: Booking; root: string; staff: boolean; user: User }) {
+function WorkflowForm({ booking, root, staff, user, transport }: { booking: Booking; root: string; staff: boolean; user: User; transport: TransportDetails }) {
   const allowed = (transitions[booking.status] || []).filter(status => staff
     ? roles.rental.includes(user.role) && (user.role === 'owner' || user.branch_id === (['returned', 'under_inspection', 'completed'].includes(status) ? booking.return_branch_id : booking.branch_id))
     : status === 'cancelled' && new Date(booking.starts_at) > new Date())
+    .filter(status => {
+      if (['cancelled', 'no_show'].includes(status) && transport.delivery?.recorded_at) return false
+      if (status === 'active_rental' && booking.price_snapshot.transport?.delivery && !transport.delivery?.recorded_at) return false
+      if (status === 'returned' && booking.price_snapshot.transport?.collection && !transport.collection?.recorded_at) return false
+      return status !== 'overdue' || !transport.collection?.recorded_at
+    })
   const [status, setStatus] = useState(allowed[0] || '')
   const client = useQueryClient()
   const mutation = useMutation({
@@ -188,7 +204,7 @@ export function BookingView({ staff = false }: { staff?: boolean }) {
   const result = useQuery({ queryKey: [root, 'booking', id], queryFn: () => api<BookingDetail>('/' + root + '/bookings/' + id) })
   if (result.isPending) return <Loading />
   if (!result.data || !user) return <ErrorBox error={result.error} />
-  const { booking, balance, events, invoice } = result.data
+  const { booking, balance, events, invoice, transport } = result.data
   return <><div className="page-heading"><p className="eyebrow"><span /> {booking.reference}</p><h1>{booking.vehicle.brand} {booking.vehicle.model}</h1>
     {!!booking.requested_category_id && <p>{label('classType')} · {meta?.categories.find(category => category.id === booking.requested_category_id)?.name}</p>}
     <Status value={booking.status} /></div>
@@ -200,7 +216,9 @@ export function BookingView({ staff = false }: { staff?: boolean }) {
         <p className="muted">{booking.terms_snapshot.rental}</p>
         {invoice && <a className="button outline" href={'/api/v1/' + root + '/bookings/' + booking.id + '/invoice'}><FileDown size={17} />Download invoice</a>}
       </section>
-      <WorkflowForm key={booking.id + booking.status} booking={booking} root={root} staff={staff} user={user} />
+      <TransportPanel booking={booking} transport={transport} timezone={meta?.timezone} staff={staff} />
+      <WorkflowForm key={[booking.id, booking.status, transport.delivery?.recorded_at, transport.collection?.recorded_at].join('/')}
+        booking={booking} root={root} staff={staff} user={user} transport={transport} />
       <BookingChangePanel detail={result.data} staff={staff} canReview={staff && roles.rental.includes(user.role) && (user.role === 'owner' || user.branch_id === booking.branch_id)} timezone={meta?.timezone} />
       {(!staff || roles.rental.includes(user.role)) && <DocumentPanel subject="bookings" id={booking.id} staff={staff} />}
       {!staff && booking.status === 'completed' && <ReviewForm booking={booking.id} />}

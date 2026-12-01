@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Users } from 'lucide-react'
+import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Truck, Users } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { roles, SignOut } from './Account'
 import { api, useMeta, useSession } from './api'
@@ -15,6 +15,7 @@ const navigation = [
   ['Overview', '/staff', LayoutDashboard, null], ['Fleet inventory', '/staff/fleet', CarFront, roles.fleet],
   ['Reservations', '/staff/bookings', ClipboardList, roles.booking], ['Availability calendar', '/staff/calendar', CalendarDays, roles.calendar],
   ['Branch transfers', '/staff/transfers', ArrowRightLeft, roles.fleet],
+  ['Delivery zones', '/staff/delivery-zones', Truck, roles.owner],
   ['Sales pipeline', '/staff/sales', Activity, roles.sales], ['Customer directory', '/staff/customers', Users, roles.customers],
   ['Support desk', '/staff/support', Headphones, roles.support],
   ['Finance', '/staff/finance', ChartColumn, roles.finance], ['Website content', '/staff/site', PanelsTopLeft, roles.site],
@@ -36,6 +37,7 @@ export function StaffShell() {
   const links = navigation.filter(([, , , access]) => !access || access.includes(user.role)).map(([label, path, icon]) => ({
     label: ({
       '/staff/transfers': { en: label, fr: 'Transferts entre agences', ar: 'نقل المركبات بين الفروع' },
+      '/staff/delivery-zones': { en: label, fr: 'Zones de livraison', ar: 'مناطق التوصيل' },
       '/staff/media': { en: label, fr: 'Médiathèque', ar: 'مكتبة الوسائط' },
     } as Record<string, Record<typeof locale, string>>)[path]?.[locale] ?? label,
     path,

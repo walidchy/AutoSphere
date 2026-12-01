@@ -19,6 +19,9 @@ class CatalogController extends Controller
         $home = DB::table('site_content')->where('key', 'homepage')->value('published');
         return [
             'branches' => Branch::where('active', true)->orderBy('id')->get(),
+            'delivery_zones' => DB::table('delivery_zones')->where('active', true)
+                ->whereIn('branch_id', Branch::where('active', true)->select('id'))->orderBy('name')
+                ->get(['id', 'branch_id', 'name', 'postal_prefix', 'delivery_fee', 'collection_fee', 'travel_minutes']),
             'categories' => DB::table('categories')->orderBy('name')->get(),
             'brands' => Vehicle::listed()->distinct()->orderBy('brand')->pluck('brand'),
             'currency' => config('autosphere.currency'), 'timezone' => config('autosphere.timezone'),
@@ -108,6 +111,7 @@ class CatalogController extends Controller
     {
         return $bookings->estimate($request->validate([
             ...BookingRequest::VEHICLE_SELECTION,
+            ...BookingRequest::TRANSPORT_RULES,
             'branch_id' => 'required|integer|min:1',
             'return_branch_id' => 'required|integer|min:1', 'starts_at' => 'required|string|size:16', 'ends_at' => 'required|string|size:16',
             'options' => 'sometimes|array|list|max:12', 'options.*' => 'required|integer|min:1|distinct',

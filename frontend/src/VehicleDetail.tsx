@@ -8,17 +8,20 @@ import { useCommerceCopy } from './commerceCopy'
 import { useLocale } from './locale'
 import { PublishedReviews } from './Content'
 import { readVehicles } from './shortlist'
+import { TransportFields, transportFrom } from './RentalTransport'
+import { useTransportCopy } from './transportCopy'
 import { VehicleGallery } from './VehicleGallery'
-import type { Booking, Lead, MediaPhoto, Meta, Quote, RentalOption, Vehicle } from './types'
+import type { Booking, Lead, MediaPhoto, Meta, Quote, RentalOption, TransportInput, Vehicle } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Select, Status } from './ui'
 
 type RentalSelection = { vehicle_id: number; class_category_id?: never } | { class_category_id: number; vehicle_id?: never }
-export type RentalInput = RentalSelection & { branch_id: number; return_branch_id: number; starts_at: string; ends_at: string; options: number[]; coupon?: string }
+export type RentalInput = RentalSelection & TransportInput & { branch_id: number; return_branch_id: number; starts_at: string; ends_at: string; options: number[]; coupon?: string }
 
 type Details = { vehicle: Vehicle; gallery?: MediaPhoto[]; options: RentalOption[]; busy: { starts_at: string; ends_at: string }[] }
 
 export function QuoteSummary({ quote }: { quote: Quote }) {
   const label = useCommerceCopy()
+  const transport = useTransportCopy()
   const { locale } = useLocale()
   const price = (value: number) => money(value, quote.currency, locale)
   const hours = quote.hours && quote.hours <= 48 ? quote.hours : null
@@ -26,6 +29,8 @@ export function QuoteSummary({ quote }: { quote: Quote }) {
   return <dl className="quote-summary">
     <div><dt>{label('base')} · {duration}</dt><dd>{price(quote.base)}</dd></div>
     {quote.options.map(option => <div key={option.id}><dt>{option.name}</dt><dd>{price(option.amount)}</dd></div>)}
+    {quote.transport?.delivery && <div><dt>{transport.delivery} · {quote.transport.delivery.name}</dt><dd>{price(quote.transport.delivery.fee)}</dd></div>}
+    {quote.transport?.collection && <div><dt>{transport.collection} · {quote.transport.collection.name}</dt><dd>{price(quote.transport.collection.fee)}</dd></div>}
     {!!quote.discount && <div><dt>{quote.promotion?.name || label('discount')}</dt><dd>−{price(quote.discount)}</dd></div>}
     <div><dt>{label('rentalTotal')}</dt><dd><strong>{price(quote.total)}</strong></dd></div>
     <div><dt>{label('deposit')}</dt><dd>{price(quote.deposit)}</dd></div>
@@ -76,7 +81,10 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
     {!input.class_category_id && !!vehicle.hourly_rate && <p className="muted">{money(vehicle.hourly_rate, meta?.currency, locale)} / {label('hour')}</p>}
     <h2>{label(step === 1 ? 'rentalPlan' : step === 2 ? 'rentalReview' : 'rentalReceived')}</h2>
     {step < 3 && <p className="muted">{label('rentalStep')} {step} / 2 · {branch?.name || t.pickup}</p>}
-    {step === 1 && <form className="stack" onSubmit={event => { event.preventDefault(); estimate.mutate(input) }}>
+    {step === 1 && <form className="stack reservation-stage" onSubmit={event => {
+      event.preventDefault()
+      estimate.mutate({ ...input, ...transportFrom(new FormData(event.currentTarget)) })
+    }}>
       {category?.class_reservations && <>
         <label className="check-line"><input type="checkbox" checked={byClass} disabled={estimate.isPending} onChange={event => { setByClass(event.target.checked); estimate.reset() }} />{label('classChoice')} · {category.name}</label>
         {input.class_category_id && <p className="muted">{label('classDetails')}</p>}
@@ -86,6 +94,9 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
       </Select></Field>
       <Field label={(locale === 'en' ? 'Pickup' : t.pickupDate) + ' · ' + (meta?.timezone || 'Africa/Casablanca')}><input value={starts} onChange={event => setStarts(event.target.value)} type="datetime-local" required /></Field>
       <Field label={label('returnTime')}><input value={ends} onChange={event => setEnds(event.target.value)} type="datetime-local" min={starts || undefined} required /></Field>
+      <TransportFields leg="delivery" zones={meta?.delivery_zones} branch={vehicle.branch_id} currency={meta?.currency} initial={quoted?.delivery} />
+      <TransportFields key={returnBranch} leg="collection" zones={meta?.delivery_zones} branch={Number(returnBranch)} currency={meta?.currency}
+        initial={Number(returnBranch) === quoted?.return_branch_id ? quoted.collection : undefined} />
       <Field label={label('promotion')}><input value={coupon} onChange={event => setCoupon(event.target.value)} maxLength={32} autoComplete="off" /></Field>
       {!!options.length && <fieldset className="option-list"><legend>{label('extras')}</legend>{options.map(option =>
         <label key={option.id}><input type="checkbox" checked={selected.includes(option.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, option.id] : previous.filter(id => id !== option.id))} />
@@ -93,11 +104,11 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
       <ErrorBox error={estimate.error} />
       <button className="button primary wide" disabled={estimate.isPending || (!!ends && ends <= starts)}><CalendarDays size={17} />{label(estimate.isPending ? 'checking' : 'priceCheck')}</button>
     </form>}
-    {step === 2 && estimate.data && quoted && <form className="stack" onSubmit={event => { event.preventDefault(); booking.mutate() }}>
+    {step === 2 && estimate.data && quoted && <form className="stack reservation-stage" onSubmit={event => { event.preventDefault(); booking.mutate() }}>
       {quoted.class_category_id && <p><strong>{label('classType')} · {category?.name}</strong></p>}
       <QuoteSummary quote={estimate.data} />
       <p className="muted">{quoted.starts_at.replace('T', ' ')} to {quoted.ends_at.replace('T', ' ')}. Return to {destination?.name || quoted.return_branch_id}.</p>
-      {destination?.return_instructions && <p className="branch-instructions"><strong>{t.dropoff}</strong><br />{destination.return_instructions}</p>}
+      {destination?.return_instructions && !quoted.collection && <p className="branch-instructions"><strong>{t.dropoff}</strong><br />{destination.return_instructions}</p>}
       {user?.role === 'customer' ? <>
         <Field label={label('phone')}><input type="tel" value={phone} onChange={event => setPhone(event.target.value)} minLength={7} maxLength={32} placeholder="+212…" required /></Field>
         <Field label={label('paymentPreference')}><Select value={method} onChange={event => setMethod(event.target.value)}><option value="at_agency">{label('agency')}</option><option value="bank_transfer">{label('bank')}</option></Select></Field>
@@ -109,7 +120,7 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
       </> : user ? <p className="notice">Sign in with a customer account to request this rental.</p> : <Link to={login} className="button primary wide">{label('signInRequest')}</Link>}
       <button type="button" className="button outline wide" onClick={() => { booking.reset(); setStep(1) }}>{label('editRental')}</button>
     </form>}
-    {step === 3 && booking.data && <div className="stack">
+    {step === 3 && booking.data && <div className="stack reservation-stage">
       <div className="notice success"><Check size={20} /> Reference {booking.data.reference}</div>
       {!!booking.data.requested_category_id && <p>{label('classType')} · {booking.data.vehicle.brand} {booking.data.vehicle.model}</p>}
       <p>Your branch will review the request. Track your pickup details and payment status in your account.</p>

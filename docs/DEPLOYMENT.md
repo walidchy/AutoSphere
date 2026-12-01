@@ -13,6 +13,8 @@ The local browser demo uses synthetic data. The [implementation report](FINAL_RE
 
 Configure TLS, trusted proxy headers, security headers, log redaction, restricted database networking, and a pre-deployment permission review. Legal rental, sales, invoice, tax, refund, and privacy workflows require business review in the operating jurisdiction.
 
+PostgreSQL application sessions use UTC. Staff and customer appointments display in the configured business time zone. Stored timestamps keep their original instants when upgrading an existing database.
+
 Use a writable private PHP upload temp directory and turn off `display_errors` at the PHP runtime. Provision private application storage independently of the web root. Include the `marketing/` folder in private-volume backups so published image references can be restored with the database. Apply malware scanning and retention policies before accepting real operational documents.
 
 ## Recovery
