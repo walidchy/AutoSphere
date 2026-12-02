@@ -2,24 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Vehicle;
 use App\Services\Access;
 use App\Services\Audit;
 use App\Services\CustomerUpdates;
 use App\Services\Availability;
+use App\Services\BranchAppointments;
 use App\Services\RentalDates;
 use App\Services\SaleFinance;
 use App\Services\VehicleTransfers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class SalesController extends Controller
 {
     private const NEXT = [
         'new' => ['contacted', 'appointment_scheduled', 'lost'],
         'contacted' => ['appointment_scheduled', 'negotiation', 'lost'],
-        'appointment_scheduled' => ['contacted', 'negotiation', 'lost'],
+        'appointment_scheduled' => ['contacted', 'appointment_scheduled', 'negotiation', 'lost'],
         'negotiation' => ['reserved', 'lost'],
         'reserved' => ['sold', 'lost'],
         'sold' => ['delivered'],
@@ -91,6 +94,10 @@ class SalesController extends Controller
                 abort_unless($vehicle->status === 'available' && $vehicle->branch_id === $lead->branch_id, 409, 'The vehicle cannot be scheduled at this branch.');
                 $start = RentalDates::parse($data['appointment_at'], 'appointment_at');
                 abort_if($start->isPast(), 422, 'Choose a future appointment.');
+                $branch = Branch::sharedLock()->findOrFail($lead->branch_id);
+                if (!BranchAppointments::allowsSalesAppointment($branch, $start)) {
+                    throw ValidationException::withMessages(['appointment_at' => __('autosphere.branch_sales_appointment_closed')]);
+                }
                 $dates = new RentalDates($start, $start->addHour());
                 $availability->ensure($vehicle, $dates);
                 DB::table('allocations')->insert(['vehicle_id' => $vehicle->id, 'sale_id' => $sale,

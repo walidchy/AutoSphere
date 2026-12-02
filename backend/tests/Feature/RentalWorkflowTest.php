@@ -326,6 +326,42 @@ class RentalWorkflowTest extends TestCase
         $this->postJson('/api/v1/customer/bookings', [...$adjacent, 'request_key' => Str::uuid()->toString()])->assertCreated();
     }
 
+    public function test_sales_appointments_respect_branch_hours_and_preserve_the_slot_when_rescheduling_fails(): void
+    {
+        $branch = $this->vehicle->branch_id;
+        $settings = ['name' => 'Main', 'city' => 'Casablanca', 'address' => 'Test address', 'active' => true,
+            'opening_hours' => array_fill_keys(Branch::DAYS, ['opens' => '09:00', 'closes' => '17:00']),
+            'closed_dates' => ['2027-02-10']];
+        $this->actingAs($this->owner)->postJson('/api/v1/staff/branches/'.$branch, $settings)->assertOk();
+        $sale = $this->actingAs($this->customer)->postJson('/api/v1/customer/sales', [
+            'vehicle_id' => $this->vehicle->id, 'kind' => 'test_drive',
+        ])->assertCreated()->json('id');
+        $transition = '/api/v1/staff/sales/'.$sale.'/transition';
+        $appointment = ['status' => 'appointment_scheduled'];
+        $salesAgent = User::factory()->create(['role' => 'sales_agent', 'branch_id' => $this->otherBranchAgent->branch_id]);
+        $this->actingAs($salesAgent)->postJson($transition, [...$appointment, 'appointment_at' => '2027-02-09T16:00'])->assertForbidden();
+        $this->actingAs($this->owner);
+        foreach (['2027-02-09T16:30', '2027-02-10T11:00'] as $start) {
+            $this->postJson($transition, [...$appointment, 'appointment_at' => $start])->assertUnprocessable()->assertJsonValidationErrors('appointment_at');
+        }
+        $this->postJson($transition, [...$appointment, 'appointment_at' => '2027-02-09T16:00'])->assertOk();
+        $original = DB::table('allocations')->where('sale_id', $sale)->first();
+        $this->assertNotNull($original);
+        $this->postJson('/api/v1/staff/branches/'.$branch, [...$settings, 'active' => false])->assertConflict();
+        $this->postJson('/api/v1/staff/branches/'.$branch, [...$settings, 'closed_dates' => ['2027-02-09']])->assertConflict();
+        $this->postJson('/api/v1/staff/vehicles/'.$this->vehicle->id.'/blocks', [
+            'kind' => 'maintenance', 'label' => 'Service', 'starts_at' => '2027-02-11T10:00', 'ends_at' => '2027-02-11T11:00',
+        ])->assertCreated();
+        $this->postJson($transition, [...$appointment, 'appointment_at' => '2027-02-11T10:00'])->assertConflict();
+        $this->assertDatabaseHas('allocations', ['id' => $original->id, 'sale_id' => $sale]);
+        $this->postJson($transition, [...$appointment, 'appointment_at' => '2027-02-11T12:00'])->assertOk();
+        $this->assertDatabaseMissing('allocations', ['id' => $original->id]);
+        $this->assertDatabaseHas('allocations', ['sale_id' => $sale, 'starts_at' => RentalDates::parse('2027-02-11T12:00', 'appointment_at')]);
+        $this->postJson($transition, ['status' => 'negotiation'])->assertOk();
+        $this->assertDatabaseMissing('allocations', ['sale_id' => $sale]);
+        $this->postJson('/api/v1/staff/branches/'.$branch, [...$settings, 'closed_dates' => ['2027-02-11']])->assertOk();
+    }
+
     public function test_sale_reservation_waits_for_existing_rental_commitments(): void
     {
         $id = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $this->rental('+2 days', '+3 days'))->assertCreated()->json('id');
@@ -347,6 +383,7 @@ class RentalWorkflowTest extends TestCase
         $this->getJson('/api/v1/staff/finance')->assertOk()->assertJsonPath('sales_net', 0)->assertJsonPath('reserved_sale_receipts', 900000);
         $receipt = $this->postJson($paymentUrl, [...$payment, 'request_key' => Str::uuid()->toString(), 'type' => 'balance', 'amount' => 8100000])->assertOk()->json('id');
         $this->postJson($url, ['status' => 'sold', 'paperwork_verified' => true])->assertOk();
+        $this->postJson($url, ['status' => 'delivered'])->assertOk()->assertJsonPath('status', 'delivered');
         $this->getJson('/api/v1/staff/finance')->assertOk()->assertJsonPath('sales_net', 9000000)->assertJsonPath('reserved_sale_receipts', 0);
         $this->getJson('/api/v1/catalog/vehicles/'.$this->vehicle->slug)->assertNotFound();
         $url = '/api/v1/customer/sales/'.$sale.'/payments/'.$receipt.'/receipt';

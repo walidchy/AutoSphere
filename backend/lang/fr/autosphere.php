@@ -20,6 +20,8 @@ return [
     'branch_return_closed' => 'Choisissez une heure de retour pendant les horaires de cette agence.',
     'branch_hours_order' => 'Choisissez une heure de fermeture après l’ouverture.',
     'branch_hours_commitment' => 'Ces horaires rendraient impossible le départ ou le retour d’une location existante.',
+    'branch_sales_appointment_closed' => 'Choisissez un créneau d’une heure pendant les horaires de cette agence.',
+    'branch_sales_appointment_commitment' => 'Cette modification entre en conflit avec un rendez-vous de vente déjà prévu.',
     'update_subject' => 'Mise à jour de votre compte AutoSphere',
     'open_account' => 'Ouvrir votre compte',
     'updates' => [

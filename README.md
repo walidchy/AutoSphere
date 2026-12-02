@@ -12,7 +12,7 @@
 | --- | --- |
 | Marketplace | Rental and sales listings, filters, comparison, favorites, vehicle photo galleries, guides, and reviews |
 | Rentals | One-way and vehicle-class reservations, hourly and multi-day pricing, branch hours, fixed-zone delivery and collection, expiring holds, inspections, and invoices |
-| Sales | Inquiries, test drives, revisioned quotations, purchase deposits, balances, refunds, and receipts |
+| Sales | Inquiries, test drives scheduled within branch hours, revisioned quotations, purchase deposits, balances, refunds, and receipts |
 | Operations | Live fleet dashboard with branch, category, and schedule filters, fleet calendar, branch transfers, staff permissions, audit logs, Ctrl+K search, financial reporting, content editing, and a media library |
 | Customer portal | Booking and payment history, private documents, notifications, support, and account preferences |
 

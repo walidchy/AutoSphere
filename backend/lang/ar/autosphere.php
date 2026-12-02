@@ -20,6 +20,8 @@ return [
     'branch_return_closed' => 'اختر وقت إرجاع ضمن ساعات عمل هذا الفرع.',
     'branch_hours_order' => 'اختر وقت إغلاق بعد وقت الفتح.',
     'branch_hours_commitment' => 'ستتعارض هذه الساعات مع موعد استلام أو إرجاع لحجز قائم.',
+    'branch_sales_appointment_closed' => 'اختر موعدًا مدته ساعة ضمن ساعات عمل هذا الفرع.',
+    'branch_sales_appointment_commitment' => 'يتعارض هذا التغيير مع موعد بيع مجدول مسبقًا.',
     'update_subject' => 'تحديث حساب أوتوسفير',
     'open_account' => 'فتح حسابك',
     'updates' => [

@@ -20,6 +20,8 @@ return [
     'branch_return_closed' => 'Choose a return time during this branch’s opening hours.',
     'branch_hours_order' => 'Choose a closing time after the opening time.',
     'branch_hours_commitment' => 'These hours would leave an existing rental without a pickup or return slot.',
+    'branch_sales_appointment_closed' => 'Choose a one-hour slot within this branch’s opening hours.',
+    'branch_sales_appointment_commitment' => 'This change conflicts with an already scheduled sales appointment.',
     'update_subject' => 'AutoSphere account update',
     'open_account' => 'Open your account',
     'updates' => [
