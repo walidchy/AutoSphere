@@ -22,6 +22,22 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
         $exceptions->respond(function (Response $response) {
             $response->headers->set('X-Request-Id', request()->attributes->get('request_id') ?? Str::uuid()->toString());
+            if (request()->is('api/*') && ($response->isClientError() || $response->isServerError())) {
+                $body = json_decode((string) $response->getContent(), true);
+                if (is_array($body)) {
+                    $status = $response->getStatusCode();
+                    $message = match (true) {
+                        $response->isServerError() => __('autosphere.api_failure'),
+                        $status === 404 => __('autosphere.api_missing'),
+                        default => $body['message'] ?? 'Request could not be completed.',
+                    };
+                    $safe = ['message' => $message];
+                    if ($status === 422 && isset($body['errors'])) {
+                        $safe['errors'] = $body['errors'];
+                    }
+                    $response->setContent(json_encode($safe, JSON_THROW_ON_ERROR));
+                }
+            }
             return $response;
         });
     })->create();

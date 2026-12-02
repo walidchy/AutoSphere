@@ -9,7 +9,8 @@ import { StaffGallery } from './StaffGallery'
 import { TransportFields, transportFrom } from './RentalTransport'
 import type { Booking, Branch, Category, Content, Page, Quote, RentalOption, User, Vehicle } from './types'
 import { ErrorBox, Field, Loading, money, nice, Paging, Select, Status } from './ui'
-import { QuoteSummary, type RentalInput } from './VehicleDetail'
+import { QuoteSummary } from './QuoteSummary'
+import type { RentalInput } from './VehicleDetail'
 
 const text = (form: FormData, name: string) => String(form.get(name) || '').trim()
 const nullable = (form: FormData, name: string) => text(form, name) || null

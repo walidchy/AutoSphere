@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, CircleAlert, LoaderCircle } from 'lucide-rea
 import type { ReactNode, SelectHTMLAttributes } from 'react'
 import { message } from './api'
 import { useCommerceCopy } from './commerceCopy'
+import { useLocale } from './locale'
 
 export const money = (value: number, currency = 'MAD', locale = 'en') =>
   new Intl.NumberFormat(locale + '-MA', { style: 'currency', currency, maximumFractionDigits: value % 100 === 0 ? 0 : 2 }).format(value / 100)
@@ -11,8 +12,9 @@ export const dateLabel = (value: string, timezone = 'Africa/Casablanca', locale 
   new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value))
 
 export function ErrorBox({ error }: { error: unknown }) {
+  const { locale } = useLocale()
   if (!error) return null
-  return <div className="error-box" role="alert"><CircleAlert size={18} />{message(error)}</div>
+  return <div className="error-box" role="alert"><CircleAlert size={18} aria-hidden />{message(error, locale)}</div>
 }
 
 export function Loading({ label }: { label?: string }) {

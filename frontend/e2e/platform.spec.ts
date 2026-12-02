@@ -70,6 +70,39 @@ test('public catalog, shortlist, Arabic direction, and responsive navigation', a
   expect(errors).toEqual([])
 })
 
+test('localized missing pages and a vehicle outage can be recovered', async ({ page }) => {
+  await page.goto('/unavailable-listing')
+  await expect(page.getByRole('heading', { name: 'Page unavailable' })).toBeVisible()
+  await page.getByLabel('Language').selectOption('fr')
+  await expect(page.getByRole('heading', { name: 'Page indisponible' })).toBeVisible()
+  await page.getByLabel('Language').selectOption('ar')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByRole('heading', { name: 'الصفحة غير متاحة' })).toBeVisible()
+  await page.getByLabel('Language').selectOption('en')
+
+  const vehicle = 'porsche-718-spyder-as-v001'
+  await page.route('**/api/v1/catalog/vehicles/' + vehicle, route => route.fulfill({
+    status: 503, json: { message: 'Internal outage detail' },
+  }), { times: 1 })
+  await page.goto('/vehicle/' + vehicle)
+  await expect(page.getByRole('heading', { name: 'Temporarily unavailable' })).toBeVisible()
+  await expect(page.getByText('Internal outage detail')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: 'Porsche 718 Spyder' })).toBeVisible()
+})
+
+test('a rejected CSRF token refreshes once and the customer can sign in', async ({ page }) => {
+  if (!password) throw new Error('Set AUTOSPHERE_DEMO_PASSWORD for the isolated browser demo.')
+  let attempts = 0
+  await page.route('**/api/v1/auth/login', route => {
+    attempts += 1
+    return attempts === 1 ? route.fulfill({ status: 419, json: { message: 'Expired token' } }) : route.continue()
+  })
+  await signIn(page, 'customer@autosphere.test', password)
+  await expect(page).toHaveURL(/\/account/)
+  expect(attempts).toBe(2)
+})
+
 test('customer request, owner handover and return, invoice, maintenance, and CMS', async ({ page }) => {
   if (!password) throw new Error('Set AUTOSPHERE_DEMO_PASSWORD for the isolated browser demo.')
   const customerEmail = 'browser-' + Date.now() + '@example.test'
@@ -128,6 +161,7 @@ test('customer request, owner handover and return, invoice, maintenance, and CMS
   await expect(page).toHaveURL(/\/$/)
 
   await signIn(page, 'owner@autosphere.test', password)
+  await expect(page.getByText('Fleet in service', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Operations dashboard' })).toBeVisible()
   await capture(page, 'operations-dashboard')
   await page.goto('/staff/bookings/' + bookingId)

@@ -8,6 +8,8 @@ import { useLocale } from './locale'
 import { SalesQuotations } from './SalesQuotations'
 import { SalePayments } from './SalePayments'
 import { StaffSearch } from './StaffSearch'
+import { PageState } from './PageState'
+import { useCommerceCopy } from './commerceCopy'
 import type { CalendarEntry, Lead, Page, User } from './types'
 import { dateLabel, ErrorBox, Field, Loading, nice, Paging, Select, Status } from './ui'
 
@@ -27,11 +29,11 @@ const navigation = [
 ] as const
 
 export function StaffShell() {
-  const { data: user, isPending, error } = useSession()
+  const { data: user, isPending, error, refetch } = useSession()
   const location = useLocation()
   const { locale } = useLocale()
   if (isPending) return <main className="wrap page-standard"><Loading /></main>
-  if (error) return <main className="wrap page-standard"><ErrorBox error={error} /></main>
+  if (error) return <PageState error={error} retry={() => { void refetch() }} />
   if (!user) return <Navigate to={'/sign-in?next=' + encodeURIComponent(location.pathname + location.search)} replace />
   if (user.role === 'customer') return <Navigate to="/account" replace />
   const links = navigation.filter(([, , , access]) => !access || access.includes(user.role)).map(([label, path, icon]) => ({
@@ -57,7 +59,7 @@ export function StaffShell() {
 
 export function RoleGate({ access, children }: { access: string[]; children: ReactNode }) {
   const { data: user } = useSession()
-  return user && access.includes(user.role) ? children : <div className="empty">Your account lacks permission for this workspace.</div>
+  return user && access.includes(user.role) ? children : <PageState problem="forbidden" workspace />
 }
 
 type Dashboard = { metrics: Record<string, number>; activity: { action: string; subject: string; subject_id: string; created_at: string }[] }
@@ -65,6 +67,7 @@ const metricNames: Record<string, string> = { fleet: 'Fleet in service', availab
   pending: 'Pending reservations', pickups: 'Pickups · next 7 days', returns: 'Returns · next 7 days', overdue: 'Overdue rentals', for_sale: 'Listed for sale', sold: 'Sold vehicles' }
 
 export function StaffDashboard() {
+  const label = useCommerceCopy()
   const { data: meta } = useMeta()
   const { data: user } = useSession()
   const [branch, setBranch] = useState('')
@@ -72,7 +75,10 @@ export function StaffDashboard() {
   return <>
     <div className="page-heading"><p className="eyebrow"><span /> BUSINESS OVERVIEW</p><h1>Operations dashboard</h1><p>Monitor fleet availability and your rental schedule.</p></div>
     {user?.role === 'owner' && <div className="section-actions"><Field label="Branch"><Select value={branch} onChange={event => setBranch(event.target.value)}><option value="">All branches</option>{meta?.branches.map(item => <option value={item.id} key={item.id}>{item.city}</option>)}</Select></Field></div>}
-    {dashboard.isPending ? <Loading /> : <ErrorBox error={dashboard.error} />}
+    {dashboard.isPending && <div className="metric-grid" role="status" aria-label={label('loading')}>
+      {Object.keys(metricNames).map(key => <div className="metric metric-skeleton" aria-hidden="true" key={key}><span /><span /></div>)}
+    </div>}
+    {dashboard.isError && <PageState workspace error={dashboard.error} retry={() => { void dashboard.refetch() }} />}
     {dashboard.data && <div className="stack">
       <div className="metric-grid">{Object.entries(dashboard.data.metrics).map(([key, value]) => <div className="metric" key={key}><span>{metricNames[key] || nice(key)}</span><strong>{value.toLocaleString()}</strong></div>)}</div>
       <section className="surface"><h2>Recent activity</h2>{dashboard.data.activity.length ? <div className="account-entries">
