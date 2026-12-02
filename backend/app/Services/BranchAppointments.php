@@ -3,10 +3,16 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
 final class BranchAppointments
 {
+    public static function allowsSalesAppointment(Branch $branch, CarbonImmutable $start): bool
+    {
+        return $branch->openAt($start) && $branch->openAt($start->addHour()->subMinute());
+    }
+
     public static function ensure(int $pickup, int $return, RentalDates $dates, bool $lock = false, bool $checkPickup = true, ?RentalDates $occupancy = null): void
     {
         $query = Branch::whereIn('id', [$pickup, $return])->orderBy('id');

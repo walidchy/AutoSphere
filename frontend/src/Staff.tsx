@@ -219,9 +219,11 @@ function FleetTimeline({ commitments, range, timezone }: { commitments: Calendar
 }
 
 const salesSteps: Record<string, string[]> = { new: ['contacted', 'appointment_scheduled', 'lost'], contacted: ['appointment_scheduled', 'negotiation', 'lost'],
-  appointment_scheduled: ['contacted', 'negotiation', 'lost'], negotiation: ['reserved', 'lost'], reserved: ['sold', 'lost'], sold: ['delivered'] }
+  appointment_scheduled: ['contacted', 'appointment_scheduled', 'negotiation', 'lost'], negotiation: ['reserved', 'lost'], reserved: ['sold', 'lost'], sold: ['delivered'] }
 
-function SalesLead({ lead, role }: { lead: Lead; role?: string }) {
+function SalesLead({ lead, role, timezone }: { lead: Lead; role?: string; timezone?: string }) {
+  const { locale } = useLocale()
+  const reschedule = { en: 'Reschedule appointment', fr: 'Reprogrammer le rendez-vous', ar: 'إعادة جدولة الموعد' }[locale]
   const permitted = role === 'accountant' || lead.status === 'reserved' && role === 'sales_agent' ? [] : salesSteps[lead.status] || []
   const [status, setStatus] = useState(permitted[0] || '')
   const client = useQueryClient()
@@ -231,13 +233,16 @@ function SalesLead({ lead, role }: { lead: Lead; role?: string }) {
   })
   return <article className="surface lead-card"><div className="section-head"><div><small>{lead.reference}</small><h3>{lead.brand} {lead.model}</h3></div><Status value={lead.status} /></div>
     <p>{nice(lead.kind)}{lead.message ? ' · ' + lead.message : ''}</p>
+    {lead.status === 'appointment_scheduled' && lead.appointment_at && <p><time dateTime={lead.appointment_at}>{dateLabel(lead.appointment_at, timezone, locale)}</time></p>}
     {!!permitted.length && <form className="stack" onSubmit={event => {
       event.preventDefault()
       const form = new FormData(event.currentTarget)
       save.mutate({ status, appointment_at: form.get('appointment_at'), agreed_price: form.get('agreed_price') ? Math.round(Number(form.get('agreed_price')) * 100) : null,
         required_deposit: form.get('required_deposit') ? Math.round(Number(form.get('required_deposit')) * 100) : null, paperwork_verified: form.has('paperwork_verified') })
     }}>
-      <Field label="Next stage"><Select value={status} onChange={event => setStatus(event.target.value)}>{permitted.map(stage => <option value={stage} key={stage}>{nice(stage)}</option>)}</Select></Field>
+      <Field label="Next stage"><Select value={status} onChange={event => setStatus(event.target.value)}>{permitted.map(stage => <option value={stage} key={stage}>
+        {stage === lead.status && stage === 'appointment_scheduled' ? reschedule : nice(stage)}
+      </option>)}</Select></Field>
       {status === 'appointment_scheduled' && <Field label="Appointment (business time)"><input type="datetime-local" name="appointment_at" required /></Field>}
       {status === 'reserved' && <><Field label="Agreed sale price"><input type="number" name="agreed_price" min="0.01" step="0.01" required /></Field>
         <Field label="Reservation deposit (optional)"><input name="required_deposit" type="number" min="0" step="0.01" /></Field></>}
@@ -251,6 +256,7 @@ function SalesLead({ lead, role }: { lead: Lead; role?: string }) {
 
 export function StaffSales() {
   const { data: user } = useSession()
+  const { data: meta } = useMeta()
   const [params] = useSearchParams()
   const inquiry = params.get('inquiry')
   const [current, setPage] = useState(1)
@@ -260,7 +266,7 @@ export function StaffSales() {
   return <><div className="page-heading"><h1>Sales pipeline</h1><p>Manage purchase inquiries, appointments, and vehicle commitments.</p></div>
     {inquiry && <Link className="text-button" to="/staff/sales">Show all inquiries</Link>}
     {result.isPending ? <Loading /> : <ErrorBox error={result.error} />}
-    <div className="operation-grid">{result.data?.data.map(lead => <SalesLead key={lead.id + lead.status} lead={lead} role={user?.role} />)}</div>
+    <div className="operation-grid">{result.data?.data.map(lead => <SalesLead key={lead.id + lead.status} lead={lead} role={user?.role} timezone={meta?.timezone} />)}</div>
     {result.data && <Paging current={page} last={result.data.last_page} go={setPage} />}
     {result.isSuccess && !result.data.data.length && <div className="empty">There are no inquiries assigned to this branch.</div>}
   </>

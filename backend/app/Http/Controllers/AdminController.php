@@ -9,6 +9,7 @@ use App\Models\Vehicle;
 use App\Services\Access;
 use App\Services\Audit;
 use App\Services\Availability;
+use App\Services\BranchAppointments;
 use App\Services\VehicleTransfers;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -187,6 +188,12 @@ class AdminController extends Controller
             $branch = $id ? Branch::lockForUpdate()->findOrFail($id) : new Branch();
             $branch->fill($data);
             if ($branch->exists && (!$branch->active || $branch->isDirty(['opening_hours', 'closed_dates']))) {
+                $appointments = DB::table('sales')->where('branch_id', $id)->where('status', 'appointment_scheduled')
+                    ->where('appointment_at', '>', now()->subHour())->select('appointment_at');
+                foreach ($appointments->cursor() as $appointment) {
+                    abort_unless(BranchAppointments::allowsSalesAppointment($branch, CarbonImmutable::parse($appointment->appointment_at)),
+                        409, __('autosphere.branch_sales_appointment_commitment'));
+                }
                 $commitments = Booking::where(fn ($q) => $q->where('branch_id', $id)->orWhere('return_branch_id', $id))
                     ->whereIn('status', [...Availability::COMMITTED, 'returned', 'under_inspection'])
                     ->where(fn ($q) => $q->where('status', '!=', 'pending_confirmation')->orWhereExists(fn ($allocation) => $allocation

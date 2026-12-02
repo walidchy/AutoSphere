@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -592,4 +592,97 @@ test('a customer books postal-zone delivery and staff find the private itinerary
   await expect(transportFilter).toBeChecked()
   await page.getByRole('link', { name: booking.reference }).click()
   await expect(page.getByText('Fictional 7 Station Avenue', { exact: false })).toBeVisible()
+})
+
+test('customer and staff complete a sale from test drive and quotation to payment and delivery', async ({ page, browser, baseURL }) => {
+  if (!password) throw new Error('Set AUTOSPHERE_DEMO_PASSWORD for the isolated browser demo.')
+  test.setTimeout(180_000)
+  const business = await (await page.request.get('/api/v1/catalog/meta')).json()
+  const catalog = await (await page.request.get('/api/v1/catalog?mode=buy&per_page=40&sort=price_asc')).json()
+  const vehicle = catalog.data.find((item: { daily_rate: number | null; status: string }) => item.daily_rate === null && item.status === 'available')
+  expect(vehicle).toBeTruthy()
+  await signIn(page, 'customer@autosphere.test', password)
+  await expect(page).toHaveURL(/\/account$/)
+  await page.goto('/vehicle/' + vehicle.slug + '?mode=buy')
+  await page.getByLabel('I want to').selectOption('test_drive')
+  const inquiry = page.waitForResponse(response => response.url().endsWith('/customer/sales') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Send purchase inquiry' }).click()
+  const lead = await (await inquiry).json()
+  expect(lead.reference).toMatch(/^SALE-/)
+
+  const staff = await browser.newPage({ baseURL })
+  try {
+    await signIn(staff, 'owner@autosphere.test', password)
+    await expect(staff).toHaveURL(/\/staff$/)
+    const record = '/staff/sales?inquiry=' + lead.id
+    await staff.goto(record)
+    const card = staff.getByRole('article').filter({ hasText: lead.reference })
+    const transition = async (stage: string, expected = 200) => {
+      const saved = staff.waitForResponse(response => response.url().endsWith('/staff/sales/' + lead.id + '/transition'))
+      await card.getByRole('button', { name: 'Update inquiry' }).click()
+      const response = await saved
+      expect(response.status()).toBe(expected)
+      if (expected === 200) await expect(card.locator(':scope > .section-head .status')).toHaveText(stage)
+    }
+
+    const first = new Date(Date.now() + 9 * 86_400_000)
+    first.setUTCHours(10, 0, 0, 0)
+    const second = new Date(first.getTime() + 86_400_000)
+    const nextStage = card.getByRole('combobox', { name: 'Next stage' })
+    await nextStage.selectOption('appointment_scheduled')
+    await card.getByLabel('Appointment (business time)').fill(date(first, business.utc_offset_seconds))
+    await transition('Appointment scheduled')
+    await expect(card.locator('time')).toBeVisible()
+    const previous = await card.locator('time').getAttribute('datetime')
+    await nextStage.selectOption({ label: 'Reschedule appointment' })
+    await card.getByLabel('Appointment (business time)').fill(date(second, business.utc_offset_seconds))
+    await transition('Appointment scheduled')
+    await expect(card.locator('time')).not.toHaveAttribute('datetime', previous || '')
+    await nextStage.selectOption('negotiation')
+    await transition('Negotiation')
+
+    await card.getByText('Quotations', { exact: true }).click()
+    await card.getByLabel(/^Deposit \(/).fill('1000')
+    await card.getByLabel('Quotation terms').fill('Synthetic purchase quotation for the local browser test.')
+    const issued = staff.waitForResponse(response => response.url().endsWith('/quotations') && response.request().method() === 'POST')
+    await card.getByRole('button', { name: 'Issue quotation' }).click()
+    const quote = await (await issued).json()
+    expect(quote.snapshot.deposit).toBe(100000)
+
+    await page.goto('/account/sales')
+    const purchase = page.getByRole('article').filter({ hasText: lead.reference })
+    await purchase.getByText('Quotations', { exact: true }).click()
+    await purchase.getByRole('button', { name: 'Accept quotation' }).click()
+    await expect(purchase.getByText('Accepted', { exact: true })).toBeVisible()
+
+    await nextStage.selectOption('reserved')
+    await card.getByLabel('Agreed sale price').fill(String(quote.snapshot.total / 100))
+    await transition('Reserved')
+    await card.getByRole('checkbox', { name: 'I verified the offline sale paperwork.' }).check()
+    await transition('Reserved', 409)
+    await expect(card.getByRole('alert')).toContainText('Record the full sale payment')
+
+    await card.getByText('Purchase payments', { exact: true }).click()
+    for (const [type, amount] of [['deposit', 1000], ['balance', (quote.snapshot.total - quote.snapshot.deposit) / 100]]) {
+      await card.getByRole('combobox', { name: 'Transaction type' }).selectOption(String(type))
+      await card.getByLabel(/^Amount \(/).fill(String(amount))
+      const payment = staff.waitForResponse(response => response.url().endsWith('/payments') && response.request().method() === 'POST')
+      await card.getByRole('button', { name: 'Record purchase transaction' }).click()
+      expect((await payment).status()).toBe(200)
+    }
+    await transition('Sold')
+    await transition('Delivered')
+    await page.reload()
+    await expect(purchase.getByText('Delivered', { exact: true })).toBeVisible()
+    await purchase.getByText('Purchase payments', { exact: true }).click()
+    const receipt = purchase.getByRole('link', { name: /^Download receipt/ }).first()
+    await expect(receipt).toBeVisible()
+    const receiptDownload = page.waitForEvent('download')
+    await receipt.click()
+    const download = await receiptDownload
+    expect(download.suggestedFilename()).toMatch(/\.pdf$/)
+    expect((await readFile(await download.path())).subarray(0, 5).toString()).toBe('%PDF-')
+  } finally {
+    await staff.close()
+  }
 })
