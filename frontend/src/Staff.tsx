@@ -62,28 +62,82 @@ export function RoleGate({ access, children }: { access: string[]; children: Rea
   return user && access.includes(user.role) ? children : <PageState problem="forbidden" workspace />
 }
 
-type Dashboard = { metrics: Record<string, number>; activity: { action: string; subject: string; subject_id: string; created_at: string }[] }
-const metricNames: Record<string, string> = { fleet: 'Fleet in service', available: 'Available now', rented: 'Currently rented', maintenance: 'In maintenance',
-  pending: 'Pending reservations', pickups: 'Pickups · next 7 days', returns: 'Returns · next 7 days', overdue: 'Overdue rentals', for_sale: 'Listed for sale', sold: 'Sold vehicles' }
+const dashboardCopy = {
+  en: { title: 'Operations dashboard', introduction: 'Monitor fleet availability and your rental schedule.', branch: 'Branch', allBranches: 'All branches',
+    category: 'Category', allCategories: 'All categories', from: 'From', to: 'Through', apply: 'Apply filters', reset: 'Reset', now: 'Fleet and rentals now',
+    upcoming: 'Next 7 days', selected: 'Selected dates', pickups: 'Scheduled pickups', returns: 'Scheduled returns', activity: 'Recent branch activity',
+    empty: 'No activity recorded for this view.', calendar: 'Open availability calendar', bookings: 'Open reservations',
+    fleet: 'Fleet in service', available: 'Available now', rented: 'Currently rented', maintenance: 'In maintenance', pending: 'Pending reservations',
+    overdue: 'Overdue rentals', for_sale: 'Listed for sale', sold: 'Sold vehicles' },
+  fr: { title: 'Tableau des opérations', introduction: 'Suivez la disponibilité de la flotte et le planning des locations.', branch: 'Agence', allBranches: 'Toutes les agences',
+    category: 'Catégorie', allCategories: 'Toutes les catégories', from: 'Du', to: 'Au', apply: 'Appliquer les filtres', reset: 'Réinitialiser', now: 'Flotte et locations en cours',
+    upcoming: '7 prochains jours', selected: 'Dates sélectionnées', pickups: 'Départs prévus', returns: 'Retours prévus', activity: 'Activité récente des agences',
+    empty: 'Aucune activité enregistrée pour cette vue.', calendar: 'Ouvrir le calendrier', bookings: 'Ouvrir les réservations',
+    fleet: 'Flotte en service', available: 'Disponibles maintenant', rented: 'En location', maintenance: 'En entretien', pending: 'Réservations en attente',
+    overdue: 'Locations en retard', for_sale: 'En vente', sold: 'Véhicules vendus' },
+  ar: { title: 'لوحة العمليات', introduction: 'تابع توفر الأسطول وجدول الحجوزات.', branch: 'الفرع', allBranches: 'جميع الفروع',
+    category: 'الفئة', allCategories: 'جميع الفئات', from: 'من', to: 'إلى', apply: 'تطبيق عوامل التصفية', reset: 'إعادة ضبط', now: 'الأسطول والحجوزات الآن',
+    upcoming: 'الأيام السبعة القادمة', selected: 'التواريخ المختارة', pickups: 'عمليات التسليم المجدولة', returns: 'عمليات الإرجاع المجدولة', activity: 'آخر نشاط للفروع',
+    empty: 'لا يوجد نشاط مسجل في هذه الفترة.', calendar: 'فتح تقويم التوفر', bookings: 'فتح الحجوزات',
+    fleet: 'الأسطول في الخدمة', available: 'متوفرة الآن', rented: 'مؤجرة حاليًا', maintenance: 'قيد الصيانة', pending: 'الحجوزات المعلقة',
+    overdue: 'الحجوزات المتأخرة', for_sale: 'معروضة للبيع', sold: 'المركبات المباعة' },
+}
+
+const snapshotMetrics = ['fleet', 'available', 'rented', 'maintenance', 'pending', 'overdue', 'for_sale', 'sold'] as const
+const scheduleMetrics = ['pickups', 'returns'] as const
+type Dashboard = { metrics: Record<(typeof snapshotMetrics | typeof scheduleMetrics)[number], number>; activity: { action: string; subject: string; subject_id: string; created_at: string }[] }
+const emptyDashboardFilters = { branch: '', category: '', from: '', to: '' }
 
 export function StaffDashboard() {
   const label = useCommerceCopy()
+  const { locale } = useLocale()
+  const copy = dashboardCopy[locale]
   const { data: meta } = useMeta()
   const { data: user } = useSession()
-  const [branch, setBranch] = useState('')
-  const dashboard = useQuery({ queryKey: ['staff', 'dashboard', branch], queryFn: () => api<Dashboard>('/staff/dashboard' + (branch ? '?branch=' + branch : '')) })
+  const [draft, setDraft] = useState(emptyDashboardFilters)
+  const [filters, setFilters] = useState(emptyDashboardFilters)
+  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
+  const dashboard = useQuery({ queryKey: ['staff', 'dashboard', filters], queryFn: () => api<Dashboard>('/staff/dashboard?' + params) })
+  const metrics = dashboard.data?.metrics
+  const maximum = Math.max(metrics?.pickups ?? 0, metrics?.returns ?? 0, 1)
   return <>
-    <div className="page-heading"><p className="eyebrow"><span /> BUSINESS OVERVIEW</p><h1>Operations dashboard</h1><p>Monitor fleet availability and your rental schedule.</p></div>
-    {user?.role === 'owner' && <div className="section-actions"><Field label="Branch"><Select value={branch} onChange={event => setBranch(event.target.value)}><option value="">All branches</option>{meta?.branches.map(item => <option value={item.id} key={item.id}>{item.city}</option>)}</Select></Field></div>}
+    <div className="page-heading"><h1>{copy.title}</h1><p>{copy.introduction}</p></div>
+    <form className="inline-form" onSubmit={event => { event.preventDefault(); setFilters(draft) }}>
+      {user?.role === 'owner' && <Field label={copy.branch}><Select value={draft.branch} onChange={event => setDraft({ ...draft, branch: event.target.value })}>
+        <option value="">{copy.allBranches}</option>{meta?.branches.map(item => <option value={item.id} key={item.id}>{item.city}</option>)}
+      </Select></Field>}
+      <Field label={copy.category}><Select value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}>
+        <option value="">{copy.allCategories}</option>{meta?.categories.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+      </Select></Field>
+      <Field label={copy.from}><input type="date" value={draft.from} max={draft.to || undefined} required={!!draft.to}
+        onChange={event => setDraft({ ...draft, from: event.target.value })} /></Field>
+      <Field label={copy.to}><input type="date" value={draft.to} min={draft.from || undefined} required={!!draft.from}
+        onChange={event => setDraft({ ...draft, to: event.target.value })} /></Field>
+      <button type="submit" className="button primary">{copy.apply}</button>
+      <button type="button" className="button outline" onClick={() => { setDraft(emptyDashboardFilters); setFilters(emptyDashboardFilters) }}>{copy.reset}</button>
+    </form>
     {dashboard.isPending && <div className="metric-grid" role="status" aria-label={label('loading')}>
-      {Object.keys(metricNames).map(key => <div className="metric metric-skeleton" aria-hidden="true" key={key}><span /><span /></div>)}
+      {snapshotMetrics.map(key => <div className="metric metric-skeleton" aria-hidden="true" key={key}><span /><span /></div>)}
     </div>}
     {dashboard.isError && <PageState workspace error={dashboard.error} retry={() => { void dashboard.refetch() }} />}
-    {dashboard.data && <div className="stack">
-      <div className="metric-grid">{Object.entries(dashboard.data.metrics).map(([key, value]) => <div className="metric" key={key}><span>{metricNames[key] || nice(key)}</span><strong>{value.toLocaleString()}</strong></div>)}</div>
-      <section className="surface"><h2>Recent activity</h2>{dashboard.data.activity.length ? <div className="account-entries">
+    {dashboard.data && metrics && <div className="stack">
+      <section aria-label={copy.now}><h2>{copy.now}</h2><div className="metric-grid">{snapshotMetrics.map(key => <div className="metric" key={key}>
+        <span>{copy[key]}</span><strong>{metrics[key].toLocaleString(locale)}</strong>
+      </div>)}</div></section>
+      <section className="surface">
+        <h2>{filters.from ? copy.selected : copy.upcoming}</h2>
+        <ul className="dashboard-schedule">{scheduleMetrics.map(key => <li key={key}>
+          <span>{copy[key]}</span><strong>{metrics[key].toLocaleString(locale)}</strong>
+          <span className="dashboard-schedule-track" aria-hidden="true"><span style={{ width: metrics[key] / maximum * 100 + '%' }} /></span>
+        </li>)}</ul>
+        <div className="row-actions">
+          {user && roles.calendar.includes(user.role) && <Link className="button outline" to="/staff/calendar">{copy.calendar}</Link>}
+          {user && roles.booking.includes(user.role) && <Link className="button outline" to="/staff/bookings">{copy.bookings}</Link>}
+        </div>
+      </section>
+      <section className="surface"><h2>{copy.activity}</h2>{dashboard.data.activity.length ? <div className="account-entries">
         {dashboard.data.activity.map((entry, index) => <article key={index}><div><strong>{nice(entry.action.replace('.', ' '))}</strong><small>{nice(entry.subject)} · {entry.subject_id}</small></div><small>{dateLabel(entry.created_at, meta?.timezone)}</small></article>)}
-      </div> : <p>Activity will appear as your team uses the workspace.</p>}</section>
+      </div> : <p>{copy.empty}</p>}</section>
     </div>}
   </>
 }
