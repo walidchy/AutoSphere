@@ -13,7 +13,7 @@
 | Marketplace | Rental and sales listings, filters, comparison, favorites, vehicle photo galleries, guides, and reviews |
 | Rentals | One-way and vehicle-class reservations, hourly and multi-day pricing, branch hours, fixed-zone delivery and collection, expiring holds, inspections, and invoices |
 | Sales | Inquiries, test drives scheduled within branch hours, revisioned quotations, purchase deposits, balances, refunds, and receipts |
-| Operations | Live fleet dashboard with branch, category, and schedule filters, fleet calendar, branch transfers, staff permissions, audit logs, Ctrl+K search, financial reporting, content editing, and a media library |
+| Operations | Fleet dashboard, availability calendar, maintenance work orders and inspections, branch transfers, staff permissions, audit logs, Ctrl+K search, financial reporting, content editing, and a media library |
 | Customer portal | Booking and payment history, private documents, notifications, support, and account preferences |
 
 AutoSphere is available as a local portfolio demo with **54 sample vehicles across three fictional branches**. The interface includes English, French, and Arabic flows with Arabic RTL layouts. The [implementation report](docs/FINAL_REPORT.md) tracks coverage and remaining production work.
@@ -66,6 +66,8 @@ Run `php artisan schedule:work` from `backend/` to test hold expiration and pick
 All demo accounts use the password configured in your ignored `backend/.env`. Demo seeding requires an explicitly named `*_demo` database and leaves existing seeded records intact.
 
 Fresh demo databases include one delivery and collection zone per sample branch. To try it with an existing demo, sign in as owner and add a zone under **Delivery zones**. The postal prefix controls eligibility, and the configured travel time reserves the vehicle before delivery and after collection.
+
+To try maintenance, sign in as owner and open **Fleet maintenance**, or use a vehicle’s **Maintenance** link in Fleet inventory. Schedule a work order to reserve workshop time. Starting work takes the vehicle out of service, and approving its release records the inspection, mileage, and parts and labor costs.
 
 <details>
 <summary>Windows upload setup</summary>

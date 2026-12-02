@@ -10,6 +10,7 @@ use App\Services\Access;
 use App\Services\Audit;
 use App\Services\Availability;
 use App\Services\BranchAppointments;
+use App\Services\MaintenanceOrders;
 use App\Services\VehicleTransfers;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -199,6 +200,7 @@ class AdminController extends Controller
                     ->where(fn ($q) => $q->where('status', '!=', 'pending_confirmation')->orWhereExists(fn ($allocation) => $allocation
                         ->selectRaw('1')->from('allocations')->whereColumn('allocations.booking_id', 'bookings.id')->where('expires_at', '>', now())));
                 if (!$branch->active) {
+                    abort_if(MaintenanceOrders::open()->where('branch_id', $id)->exists(), 409, __('autosphere.maintenance_open'));
                     abort_if($commitments->exists(), 409, 'Complete or cancel this branch’s open reservations before deactivating it.');
                     abort_if(VehicleTransfers::open()->where(fn ($q) => $q->where('origin_id', $id)->orWhere('destination_id', $id))->exists(),
                         409, 'Complete or cancel this branch’s open transfers before deactivating it.');

@@ -326,6 +326,73 @@ class RentalWorkflowTest extends TestCase
         $this->postJson('/api/v1/customer/bookings', [...$adjacent, 'request_key' => Str::uuid()->toString()])->assertCreated();
     }
 
+    public function test_maintenance_work_order_blocks_rentals_and_requires_an_authorized_release(): void
+    {
+        $path = '/api/v1/staff/maintenance';
+        $fleet = '/api/v1/staff/vehicles/'.$this->vehicle->id;
+        $window = $this->rental('+2 days', '+3 days');
+        $input = ['vehicle_id' => $this->vehicle->id, 'kind' => 'oil', 'title' => 'Oil and filter service',
+            'provider' => 'Demo workshop', 'starts_at' => $window['starts_at'], 'ends_at' => $window['ends_at']];
+        $this->actingAs($this->customer)->postJson($path, $input)->assertForbidden();
+        $earlier = $this->postJson('/api/v1/customer/bookings', $this->rental())->assertCreated()->json('id');
+        $otherManager = User::factory()->create(['role' => 'fleet_manager', 'branch_id' => $this->otherBranchAgent->branch_id]);
+        $this->actingAs($otherManager)->postJson($path, $input)->assertForbidden();
+        $this->actingAs($this->owner);
+        $this->action($earlier, 'confirmed')->assertOk();
+        $order = $this->postJson($path, $input)->assertCreated()->assertJsonPath('status', 'planned')->json();
+        $id = $order['id'];
+        $transition = $path.'/'.$id.'/transition';
+        $this->postJson($path, $input)->assertConflict();
+        $this->getJson('/api/v1/staff/calendar?allocation='.$order['allocation_id'])->assertOk()->assertJsonPath('data.0.work_order_id', $id);
+        $this->deleteJson('/api/v1/staff/blocks/'.$order['allocation_id'])->assertConflict();
+        $this->postJson('/api/v1/catalog/quote', $window)->assertConflict();
+        $this->postJson($transition, ['status' => 'in_progress'])->assertConflict();
+        $this->actingAs($otherManager)->getJson($path.'?vehicle='.$this->vehicle->id)->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson($transition, ['status' => 'in_progress'])->assertForbidden();
+
+        $this->actingAs($this->owner);
+        $this->action($earlier, 'cancelled', ['reason' => 'Rescheduled'])->assertOk();
+        $this->postJson($transition, ['status' => 'in_progress'])->assertOk()->assertJsonPath('status', 'in_progress');
+        $this->postJson($transition, ['status' => 'in_progress'])->assertOk();
+        $this->assertDatabaseCount('maintenance_work_orders', 1);
+        $this->assertSame(1, DB::table('audit_events')->where('action', 'maintenance.in_progress')->count());
+        $this->postJson($fleet.'/status', ['status' => 'available'])->assertConflict();
+        $this->travel(4)->days();
+        $later = $this->rental('+5 days', '+6 days');
+        $this->postJson('/api/v1/catalog/quote', $later)->assertConflict();
+        $release = ['status' => 'completed', 'closure_notes' => 'Inspected tires and verified road readiness.',
+            'parts_cost' => 5000, 'labor_cost' => 2500, 'completed_mileage' => 520, 'next_service_mileage' => 600,
+            'next_service_on' => '2027-03-01'];
+        $this->postJson($transition, $release)->assertUnprocessable()->assertJsonValidationErrors('inspection_passed');
+        $this->postJson($transition, [...$release, 'inspection_passed' => true, 'completed_mileage' => 499])
+            ->assertUnprocessable()->assertJsonValidationErrors('completed_mileage');
+        $this->postJson($transition, [...$release, 'inspection_passed' => true])->assertOk()
+            ->assertJsonPath('status', 'completed')->assertJsonPath('released_by', $this->owner->id);
+        $this->assertDatabaseMissing('allocations', ['id' => $order['allocation_id']]);
+        $this->assertDatabaseHas('vehicles', ['id' => $this->vehicle->id, 'status' => 'available', 'mileage' => 520]);
+        $this->getJson($path.'?vehicle='.$this->vehicle->id.'&status=completed')->assertOk()
+            ->assertJsonPath('data.0.provider', 'Demo workshop')->assertJsonPath('data.0.next_service_mileage', 600)
+            ->assertJsonPath('costs.0.total', 7500);
+        $this->postJson('/api/v1/catalog/quote', $later)->assertOk();
+    }
+
+    public function test_cancelling_a_maintenance_plan_releases_only_its_calendar_block(): void
+    {
+        $this->actingAs($this->owner);
+        $path = '/api/v1/staff/maintenance';
+        $dates = $this->rental('+1 day', '+2 days');
+        $order = $this->postJson($path, [...$dates, 'kind' => 'inspection', 'title' => 'Pre-season inspection'])->assertCreated()->json();
+        $legacy = $this->postJson('/api/v1/staff/vehicles/'.$this->vehicle->id.'/blocks', [
+            ...$this->rental('+3 days', '+4 days'), 'label' => 'Legacy workshop hold', 'kind' => 'maintenance',
+        ])->assertCreated()->json('id');
+        $this->postJson($path.'/'.$order['id'].'/transition', ['status' => 'cancelled', 'closure_notes' => 'Workshop changed the appointment.'])
+            ->assertOk()->assertJsonPath('status', 'cancelled');
+        $this->assertDatabaseMissing('allocations', ['id' => $order['allocation_id']]);
+        $this->assertDatabaseHas('allocations', ['id' => $legacy]);
+        $this->deleteJson('/api/v1/staff/blocks/'.$legacy)->assertNoContent();
+        $this->postJson('/api/v1/catalog/quote', $dates)->assertOk();
+    }
+
     public function test_sales_appointments_respect_branch_hours_and_preserve_the_slot_when_rescheduling_fails(): void
     {
         $branch = $this->vehicle->branch_id;

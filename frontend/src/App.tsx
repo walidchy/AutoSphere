@@ -18,6 +18,7 @@ const StaffFinance = lazy(() => import('./StaffFinance'))
 const VehicleDetail = lazy(() => import('./VehicleDetail').then(module => ({ default: module.VehicleDetail })))
 const StaffAudit = lazy(() => import('./StaffAudit'))
 const StaffTransfers = lazy(() => import('./StaffTransfers'))
+const StaffMaintenance = lazy(() => import('./StaffMaintenance'))
 const StaffDeliveryZones = lazy(() => import('./StaffDeliveryZones'))
 const StaffMedia = lazy(() => import('./StaffMedia'))
 const Auth = lazy(() => import('./Auth').then(module => ({ default: module.Auth })))
@@ -108,6 +109,7 @@ export function App() {
         <Route path="bookings/:id" element={<RoleGate access={roles.booking}><BookingView staff /></RoleGate>} />
         <Route path="calendar" element={<RoleGate access={roles.calendar}><StaffCalendar /></RoleGate>} />
         <Route path="transfers" element={<RoleGate access={roles.fleet}><StaffTransfers /></RoleGate>} />
+        <Route path="maintenance" element={<RoleGate access={roles.fleet}><StaffMaintenance /></RoleGate>} />
         <Route path="delivery-zones" element={<RoleGate access={roles.owner}><StaffDeliveryZones /></RoleGate>} />
         <Route path="media" element={<RoleGate access={roles.media}><StaffMedia /></RoleGate>} />
         <Route path="sales" element={<RoleGate access={roles.sales}><StaffSales /></RoleGate>} />
