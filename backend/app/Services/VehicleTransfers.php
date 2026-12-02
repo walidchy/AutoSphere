@@ -33,6 +33,7 @@ final class VehicleTransfers
             abort_unless($branches->count() === 2, 422, 'Both branches must be active.');
             abort_unless($vehicle->status === 'available', 409, 'The vehicle must be available before planning a transfer.');
             abort_if(self::open()->where('vehicle_id', $vehicle->id)->exists(), 409, 'This vehicle already has an open transfer.');
+            abort_if(MaintenanceOrders::open()->where('vehicle_id', $vehicle->id)->exists(), 409, __('autosphere.maintenance_open'));
             $this->availability->expire($vehicle);
             $this->availability->ensure($vehicle, $dates);
             $this->requireFreeAfter($vehicle->id, $dates->start);

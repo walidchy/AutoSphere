@@ -7,6 +7,7 @@ use App\Models\Vehicle;
 use App\Services\Access;
 use App\Services\Audit;
 use App\Services\Availability;
+use App\Services\MaintenanceOrders;
 use App\Services\RentalDates;
 use App\Services\VehicleTransfers;
 use Carbon\CarbonImmutable;
@@ -50,6 +51,7 @@ class FleetController extends Controller
                 abort_if(in_array($vehicle->status, ['sold', 'sale_reserved', 'rented', 'inspection', 'archived', 'in_transit', \App\Services\RentalTransport::OUTBOUND], true),
                     409, 'Complete the active vehicle workflow before changing inventory details.');
                 if ($vehicle->branch_id !== (int) $data['branch_id']) {
+                    abort_if(MaintenanceOrders::open()->where('vehicle_id', $vehicle->id)->exists(), 409, __('autosphere.maintenance_open'));
                     abort_if(VehicleTransfers::open()->where('vehicle_id', $vehicle->id)->exists(), 409, 'Complete or cancel this vehicle’s branch transfer first.');
                     abort_if(DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('ends_at', '>', now())->exists(),
                         409, 'Resolve future vehicle commitments before changing branches.');
@@ -75,6 +77,8 @@ class FleetController extends Controller
             $vehicle = Vehicle::lockForUpdate()->findOrFail($vehicle->id);
             Access::branch($actor, $vehicle->branch_id);
             abort_if(in_array($vehicle->status, ['rented', 'inspection', 'sold', 'sale_reserved', 'in_transit', \App\Services\RentalTransport::OUTBOUND], true), 409, 'Complete the active vehicle workflow first.');
+            abort_if(MaintenanceOrders::open()->where('vehicle_id', $vehicle->id)
+                ->when($status !== 'archived', fn ($query) => $query->where('status', 'in_progress'))->exists(), 409, __('autosphere.maintenance_open'));
             if (in_array($status, ['maintenance', 'archived'], true)) {
                 abort_if(VehicleTransfers::open()->where('vehicle_id', $vehicle->id)->exists(), 409, 'Complete or cancel this vehicle’s branch transfer first.');
                 abort_if(DB::table('allocations')->where('vehicle_id', $vehicle->id)->where('ends_at', '>', now())
@@ -117,8 +121,9 @@ class FleetController extends Controller
             ];
         }
         $query = DB::table('allocations')->join('vehicles', 'vehicles.id', '=', 'allocations.vehicle_id')
+            ->leftJoin('maintenance_work_orders as maintenance', 'maintenance.allocation_id', '=', 'allocations.id')
             ->select('allocations.id', 'allocations.kind', 'allocations.starts_at', 'allocations.ends_at', 'allocations.label',
-                'vehicles.brand', 'vehicles.model', 'vehicles.reference', 'vehicles.branch_id')
+                'vehicles.brand', 'vehicles.model', 'vehicles.reference', 'vehicles.branch_id', 'maintenance.id as work_order_id', 'vehicles.id as vehicle_id')
             ->where(fn ($query) => $query->whereNull('allocations.expires_at')->orWhere('allocations.expires_at', '>', now()));
         if (isset($data['allocation'])) {
             $query->where('allocations.id', $data['allocation']);
@@ -167,6 +172,7 @@ class FleetController extends Controller
         return DB::transaction(function () use ($actor, $block) {
             $vehicle = Vehicle::lockForUpdate()->findOrFail($block->vehicle_id);
             Access::branch($actor, $vehicle->branch_id);
+            abort_if(MaintenanceOrders::open()->where('allocation_id', $block->id)->exists(), 409, __('autosphere.maintenance_calendar'));
             if (DB::table('allocations')->where('id', $block->id)->delete()) {
                 Audit::record($actor, 'fleet.unblocked', 'allocation', $block->id, $vehicle->branch_id);
             }

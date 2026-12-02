@@ -44,8 +44,8 @@ img {display:block;width:100%;object-fit:cover}
 .icon-button {width:40px;height:40px;flex:none;position:relative}
 .wide {width:100%}
 .text-button {color:var(--green);font-weight:750;text-decoration:underline;text-underline-offset:3px}
-.skip-link {position:fixed;top:12px;inset-inline-start:12px;transform:translateY(-150%);background:var(--lime);color:#17251c;padding:10px;z-index:30}
-.skip-link:focus {transform:none}
+.skip-link {position:fixed;top:12px;inset-inline-start:12px;clip-path:inset(50%);background:var(--lime);color:#17251c;padding:10px;z-index:30}
+.skip-link:focus {clip-path:none}
 .site-header {position:relative;z-index:8;background:#111b15;color:#fff;border-bottom:1px solid #344138}
 .top-line {height:69px;display:flex;align-items:center;justify-content:space-between;gap:18px}
 .brand {display:flex;align-items:center;gap:11px;white-space:nowrap;font-size:1.32rem;color:#fff}
@@ -253,6 +253,8 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 .quote-summary {display:grid;gap:.3rem;font-size:.91rem}
 .quote-summary>div {display:flex;gap:.75rem;justify-content:space-between;padding-bottom:.34rem;border-bottom:1px solid var(--line)}
 .quote-summary dd {text-align:end}
+.maintenance-order {min-width:0;overflow-wrap:anywhere}
+.maintenance-order>.button {justify-self:start}
 .busy-list {display:grid;gap:.5rem;padding-inline-start:1rem;list-style:disc;color:var(--muted)}
 .status {display:inline-flex;align-items:center;white-space:nowrap;border-radius:999px;background:var(--shade);border:1px solid var(--line);padding:.19rem .56rem;font-size:.76rem;font-weight:750;color:var(--ink)}
 .status-available,.status-confirmed,.status-completed,.status-rental,.status-arrived {background:#dfefdc;color:#274d31;border-color:#bcdbb7}

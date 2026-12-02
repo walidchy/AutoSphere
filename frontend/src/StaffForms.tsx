@@ -6,6 +6,7 @@ import { BranchServiceFields, branchServiceValues } from './BranchDetails'
 import { useCommerceCopy } from './commerceCopy'
 import { DocumentPanel } from './DocumentPanel'
 import { StaffGallery } from './StaffGallery'
+import { useLocale } from './locale'
 import { TransportFields, transportFrom } from './RentalTransport'
 import type { Booking, Branch, Category, Content, Page, Quote, RentalOption, User, Vehicle } from './types'
 import { ErrorBox, Field, Loading, money, nice, Paging, Select, Status } from './ui'
@@ -92,6 +93,8 @@ function VehicleOperations({ vehicle, done }: { vehicle: Vehicle; done: () => vo
 }
 
 export function StaffFleet() {
+  const { locale } = useLocale()
+  const maintenance = { en: 'Maintenance', fr: 'Entretien', ar: 'الصيانة' }[locale]
   const [params, setParams] = useSearchParams()
   const vehicleId = params.get('vehicle')
   const create = params.get('create') === '1'
@@ -119,7 +122,8 @@ export function StaffFleet() {
         <td>{meta?.branches.find(branch => branch.id === vehicle.branch_id)?.city || vehicle.branch_id}</td><td><Status value={vehicle.status} /></td>
         <td>{vehicle.daily_rate ? money(vehicle.daily_rate, meta?.currency) + ' / day' : '—'}</td><td><div className="row-actions">
           <button className="text-button" onClick={() => { if (create) setParams({}); setEdit(vehicle); setOperation(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Edit</button>
-          <button className="text-button" onClick={() => { if (create) setParams({}); setOperation(vehicle); setEdit(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Availability</button></div></td></tr>)}</tbody></table></div> : <div className="empty">No vehicles in this view.</div>)}
+          <button className="text-button" onClick={() => { if (create) setParams({}); setOperation(vehicle); setEdit(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Availability</button>
+          <Link className="text-button" to={'/staff/maintenance?vehicle=' + vehicle.id}>{maintenance}</Link></div></td></tr>)}</tbody></table></div> : <div className="empty">No vehicles in this view.</div>)}
     {fleet.data && <Paging current={page} last={fleet.data.last_page} go={setPage} />}
   </div>
 }

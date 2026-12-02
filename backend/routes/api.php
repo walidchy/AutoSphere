@@ -12,6 +12,7 @@ use App\Http\Controllers\DocumentsController;
 use App\Http\Controllers\ExpensesController;
 use App\Http\Controllers\FleetController;
 use App\Http\Controllers\InboxController;
+use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PromotionController;
@@ -134,6 +135,10 @@ Route::prefix('v1')->group(function () {
             Route::post('vehicles/{vehicle}/blocks', [FleetController::class, 'block']);
             Route::delete('blocks/{allocation}', [FleetController::class, 'unblock'])->whereNumber('allocation');
             Route::get('calendar', [FleetController::class, 'calendar']);
+            Route::get('maintenance', [MaintenanceController::class, 'index']);
+            Route::get('maintenance/vehicles', [MaintenanceController::class, 'vehicles']);
+            Route::post('maintenance', [MaintenanceController::class, 'store']);
+            Route::post('maintenance/{order}/transition', [MaintenanceController::class, 'transition'])->whereNumber('order');
             Route::get('transfers', [VehicleTransfersController::class, 'index']);
             Route::get('transfers/vehicles', [VehicleTransfersController::class, 'vehicles']);
             Route::post('transfers', [VehicleTransfersController::class, 'store']);

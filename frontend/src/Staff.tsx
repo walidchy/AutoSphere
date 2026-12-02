@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Truck, Users } from 'lucide-react'
+import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Truck, Users, Wrench } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { roles, SignOut } from './Account'
 import { api, useMeta, useSession } from './api'
@@ -17,6 +17,7 @@ const navigation = [
   ['Overview', '/staff', LayoutDashboard, null], ['Fleet inventory', '/staff/fleet', CarFront, roles.fleet],
   ['Reservations', '/staff/bookings', ClipboardList, roles.booking], ['Availability calendar', '/staff/calendar', CalendarDays, roles.calendar],
   ['Branch transfers', '/staff/transfers', ArrowRightLeft, roles.fleet],
+  ['Fleet maintenance', '/staff/maintenance', Wrench, roles.fleet],
   ['Delivery zones', '/staff/delivery-zones', Truck, roles.owner],
   ['Sales pipeline', '/staff/sales', Activity, roles.sales], ['Customer directory', '/staff/customers', Users, roles.customers],
   ['Support desk', '/staff/support', Headphones, roles.support],
@@ -39,6 +40,7 @@ export function StaffShell() {
   const links = navigation.filter(([, , , access]) => !access || access.includes(user.role)).map(([label, path, icon]) => ({
     label: ({
       '/staff/transfers': { en: label, fr: 'Transferts entre agences', ar: 'نقل المركبات بين الفروع' },
+      '/staff/maintenance': { en: label, fr: 'Entretien de la flotte', ar: 'صيانة الأسطول' },
       '/staff/delivery-zones': { en: label, fr: 'Zones de livraison', ar: 'مناطق التوصيل' },
       '/staff/media': { en: label, fr: 'Médiathèque', ar: 'مكتبة الوسائط' },
     } as Record<string, Record<typeof locale, string>>)[path]?.[locale] ?? label,
@@ -143,6 +145,8 @@ export function StaffDashboard() {
 }
 
 export function StaffCalendar() {
+  const { locale } = useLocale()
+  const workOrderLabel = { en: 'Open work order', fr: 'Ouvrir l’ordre de travail', ar: 'فتح أمر العمل' }[locale]
   const { data: meta } = useMeta()
   const { data: user } = useSession()
   const [params] = useSearchParams()
@@ -179,7 +183,9 @@ export function StaffCalendar() {
         <td><Status value={item.kind} />{item.label && <small className="table-sub">{item.label}</small>}</td>
         <td>{dateLabel(item.starts_at, meta?.timezone)}</td><td>{dateLabel(item.ends_at, meta?.timezone)}</td>
         <td>{meta?.branches.find(branch => branch.id === item.branch_id)?.city || item.branch_id}</td><td>
-        {user && roles.fleet.includes(user.role) && ['maintenance', 'blocked'].includes(item.kind) && <button className="text-button" disabled={removal.isPending} onClick={() => { if (confirm('Remove this fleet block?')) removal.mutate(item.id) }}>Remove block</button>}</td></tr>)}</tbody></table></div>
+        {user && roles.fleet.includes(user.role) && (item.work_order_id
+          ? <Link className="text-button" to={'/staff/maintenance?vehicle=' + item.vehicle_id + '&order=' + item.work_order_id}>{workOrderLabel}</Link>
+          : ['maintenance', 'blocked'].includes(item.kind) && <button className="text-button" disabled={removal.isPending} onClick={() => { if (confirm('Remove this fleet block?')) removal.mutate(item.id) }}>Remove block</button>)}</td></tr>)}</tbody></table></div>
       : data.isSuccess && <div className="empty">No upcoming commitments.</div>}
     {data.data && <Paging current={page} last={data.data.last_page} go={setPage} />}
   </>

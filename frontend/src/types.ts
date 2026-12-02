@@ -27,6 +27,6 @@ export type Booking = { id: number; reference: string; vehicle: Vehicle; user_id
 export type Lead = { id: number; reference: string; brand: string; model: string; kind: string; status: string; branch_id: number; appointment_at: string | null; message: string | null }
 export type Ticket = { id: number; subject: string; message: string; status: string; branch_id: number | null }
 export type Page<T> = { data: T[]; current_page: number; last_page: number; total: number }
-export type CalendarEntry = { id: number; kind: string; starts_at: string; ends_at: string; label: string | null; brand: string; model: string; reference: string; branch_id: number }
+export type CalendarEntry = { id: number; vehicle_id: number; work_order_id: number | null; kind: string; starts_at: string; ends_at: string; label: string | null; brand: string; model: string; reference: string; branch_id: number }
 export type BookingChange = { id: number; starts_at: string; ends_at: string; reason: string; status: string; review_notes: string | null; price: Quote }
 export type BookingDetail = { booking: Booking; events: { from_status: string; to_status: string; created_at: string }[]; balance: { paid: number; held: number }; invoice: string | null; changes: BookingChange[]; business_dates: { starts_at: string; ends_at: string }; transport: TransportDetails }
