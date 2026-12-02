@@ -13,7 +13,7 @@
 | Marketplace | Rental and sales listings, filters, comparison, favorites, vehicle photo galleries, guides, and reviews |
 | Rentals | One-way and vehicle-class reservations, hourly and multi-day pricing, branch hours, fixed-zone delivery and collection, expiring holds, inspections, and invoices |
 | Sales | Inquiries, test drives, revisioned quotations, purchase deposits, balances, refunds, and receipts |
-| Operations | Fleet calendar, branch transfers, staff permissions, audit logs, Ctrl+K search, expenses, financial reporting, content editing, and a media library |
+| Operations | Live fleet dashboard with branch, category, and schedule filters, fleet calendar, branch transfers, staff permissions, audit logs, Ctrl+K search, financial reporting, content editing, and a media library |
 | Customer portal | Booking and payment history, private documents, notifications, support, and account preferences |
 
 AutoSphere is available as a local portfolio demo with **54 sample vehicles across three fictional branches**. The interface includes English, French, and Arabic flows with Arabic RTL layouts. The [implementation report](docs/FINAL_REPORT.md) tracks coverage and remaining production work.

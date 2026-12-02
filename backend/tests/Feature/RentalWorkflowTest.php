@@ -64,6 +64,32 @@ class RentalWorkflowTest extends TestCase
         $this->actingAs($this->customer)->postJson('/api/v1/staff/bookings/'.$id.'/transition', ['status' => 'confirmed'])->assertForbidden();
     }
 
+    public function test_operations_dashboard_filters_scheduled_events_by_branch_category_and_business_date(): void
+    {
+        config(['autosphere.timezone' => 'Africa/Casablanca']);
+        $booking = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $this->rental())->assertCreated()->json('id');
+        $endpoint = '/api/v1/staff/dashboard';
+        $this->getJson($endpoint)->assertForbidden();
+        $this->actingAs($this->owner)->postJson('/api/v1/staff/bookings/'.$booking.'/transition', ['status' => 'confirmed'])->assertOk();
+        $this->getJson($endpoint)->assertOk()->assertJsonPath('metrics.pickups', 1)->assertJsonPath('metrics.returns', 1);
+
+        $destination = $this->otherBranchAgent->branch_id;
+        Booking::findOrFail($booking)->update(['starts_at' => CarbonImmutable::parse('2027-05-09 23:30 UTC'),
+            'ends_at' => CarbonImmutable::parse('2027-05-10 23:00 UTC'), 'return_branch_id' => $destination]);
+        $dates = '?from=2027-05-10&to=2027-05-10';
+        $this->getJson($endpoint.$dates.'&category='.$this->vehicle->category_id.'&branch='.$this->vehicle->branch_id)
+            ->assertOk()->assertJsonPath('metrics.fleet', 1)->assertJsonPath('metrics.pickups', 1)->assertJsonPath('metrics.returns', 0)
+            ->assertJsonCount(0, 'activity');
+        $otherCategory = DB::table('categories')->insertGetId(['name' => 'Utility', 'slug' => 'utility']);
+        $this->getJson($endpoint.$dates.'&category='.$otherCategory)->assertOk()
+            ->assertJsonPath('metrics.fleet', 0)->assertJsonPath('metrics.pickups', 0);
+        $this->getJson($endpoint.'?from=2027-05-11&to=2027-05-10')->assertUnprocessable()->assertJsonValidationErrors('to');
+        $this->getJson($endpoint.'?from=2027-05-10')->assertUnprocessable()->assertJsonValidationErrors('to');
+        $this->actingAs($this->otherBranchAgent)->getJson($endpoint.'?branch='.$this->vehicle->branch_id)->assertForbidden();
+        $this->getJson($endpoint.'?from=2027-05-11&to=2027-05-11')->assertOk()
+            ->assertJsonPath('metrics.fleet', 0)->assertJsonPath('metrics.pickups', 0)->assertJsonPath('metrics.returns', 1);
+    }
+
     public function test_prices_use_weekly_pack_and_category_options(): void
     {
         $option = DB::table('rental_options')->insertGetId(['name' => 'Driver', 'price' => 5000, 'per_day' => true, 'active' => true]);

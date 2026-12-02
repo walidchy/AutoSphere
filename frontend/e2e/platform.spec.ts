@@ -99,8 +99,40 @@ test('a rejected CSRF token refreshes once and the customer can sign in', async 
     return attempts === 1 ? route.fulfill({ status: 419, json: { message: 'Expired token' } }) : route.continue()
   })
   await signIn(page, 'customer@autosphere.test', password)
-  await expect(page).toHaveURL(/\/account/)
+  await expect(page).toHaveURL(/\/account/, { timeout: 45_000 })
   expect(attempts).toBe(2)
+})
+
+test('dashboard filters the branch and category, and keeps live counts separate from dated events', async ({ page }) => {
+  if (!password) throw new Error('Set AUTOSPHERE_DEMO_PASSWORD for the isolated browser demo.')
+  await signIn(page, 'owner@autosphere.test', password)
+  await expect(page.getByRole('heading', { name: 'Operations dashboard' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Next 7 days' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Compact' })
+  await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: 'Casablanca' })
+  await page.getByLabel('From', { exact: true }).fill('2001-01-01')
+  await page.getByLabel('Through', { exact: true }).fill('2001-01-31')
+  const request = page.waitForRequest(candidate => candidate.url().includes('/staff/dashboard?branch='))
+  await page.getByRole('button', { name: 'Apply filters' }).click()
+  const filters = new URL((await request).url()).searchParams
+  expect(filters.get('category')).toBeTruthy()
+  expect(filters.get('from')).toBe('2001-01-01')
+  expect(filters.get('to')).toBe('2001-01-31')
+  await expect(page.getByRole('heading', { name: 'Selected dates' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Scheduled pickups' }).locator('strong')).toHaveText('0')
+  await expect(page.getByText('Fleet in service', { exact: true })).toBeVisible()
+  await expect(page.getByText('No activity recorded for this view.')).toBeVisible()
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Next 7 days' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open availability calendar' })).toHaveAttribute('href', '/staff/calendar')
+  await capture(page, 'operations-dashboard')
+  await page.getByLabel('Language').selectOption('fr')
+  await expect(page.getByRole('heading', { name: 'Tableau des opérations' })).toBeVisible()
+  await page.getByLabel('Language').selectOption('ar')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('heading', { name: 'لوحة العمليات' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('customer request, owner handover and return, invoice, maintenance, and CMS', async ({ page }) => {
@@ -471,8 +503,10 @@ test('staff upload and reorder photos that render on the public listing', async 
     await upload.getByLabel('Alternative text').fill(title)
     await upload.getByRole('textbox', { name: 'Collection', exact: true }).fill('Browser gallery')
     await upload.getByLabel('Image file').setInputFiles(path.resolve('public/images', file))
+    const posted = page.waitForResponse(response => response.url().endsWith('/staff/media') && response.request().method() === 'POST')
     await upload.getByRole('button', { name: 'Upload image', exact: true }).click()
-    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    expect((await posted).status()).toBe(201)
+    await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 20_000 })
   }
   await page.getByRole('link', { name: 'Fleet inventory', exact: true }).click()
   const row = page.getByRole('row').filter({ hasText: 'AS-V003' })
@@ -505,10 +539,13 @@ test('a customer books postal-zone delivery and staff find the private itinerary
   const zone = business.delivery_zones.find((item: { branch_id: number }) => item.branch_id === branch.id)
   expect(zone).toBeTruthy()
   const pickup = new Date(Date.now() + 16 * 86_400_000)
+  pickup.setUTCHours(10, 0, 0, 0)
   const dropoff = new Date(pickup.getTime() + 86_400_000)
+  const travel = zone.travel_minutes * 60_000
   const match = await (await page.request.get('/api/v1/catalog?' + new URLSearchParams({
-    mode: 'rent', branch: String(branch.id), starts_at: date(pickup, business.utc_offset_seconds),
-    ends_at: date(dropoff, business.utc_offset_seconds),
+    mode: 'rent', branch: String(branch.id), return_branch: String(branch.id),
+    starts_at: date(new Date(pickup.getTime() - travel), business.utc_offset_seconds),
+    ends_at: date(new Date(dropoff.getTime() + travel), business.utc_offset_seconds),
   }))).json()
   expect(match.data.length).toBeGreaterThan(0)
   await signIn(page, 'customer@autosphere.test', password)

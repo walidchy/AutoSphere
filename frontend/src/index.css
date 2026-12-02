@@ -288,6 +288,10 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 .metric {padding:.8rem 1rem;display:grid;gap:.3rem;border:1px solid var(--line);background:var(--surface);border-radius:9px}
 .metric span {color:var(--muted);font-size:.86rem}
 .metric strong {font-size:1.43rem}
+.dashboard-schedule {display:grid;gap:.65rem;list-style:none;padding:0;margin:0 0 1rem}
+.dashboard-schedule li {display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.2rem .6rem}
+.dashboard-schedule-track {grid-column:1/-1;height:.45rem;display:block;background:var(--shade);border-radius:.4rem;overflow:hidden}
+.dashboard-schedule-track>span {display:block;height:100%;background:var(--green);border-radius:inherit}
 .inline-form {display:flex;align-items:end;flex-wrap:wrap;gap:.7rem;margin-block:.5rem 1rem}
 .form-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.72rem}
 .account-entries {display:grid;gap:.42rem}

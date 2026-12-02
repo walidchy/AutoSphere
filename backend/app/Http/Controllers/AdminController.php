@@ -10,6 +10,7 @@ use App\Services\Access;
 use App\Services\Audit;
 use App\Services\Availability;
 use App\Services\VehicleTransfers;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -22,15 +23,34 @@ class AdminController extends Controller
     {
         $actor = $request->user();
         Access::staff($actor);
-        $branch = $request->validate(['branch' => 'sometimes|integer|exists:branches,id'])['branch'] ?? null;
+        $filters = $request->validate([
+            'branch' => 'sometimes|integer|exists:branches,id',
+            'category' => 'sometimes|integer|exists:categories,id',
+            'from' => 'required_with:to|date_format:Y-m-d',
+            'to' => 'required_with:from|date_format:Y-m-d|after_or_equal:from',
+        ]);
+        $branch = $filters['branch'] ?? null;
+        $category = $filters['category'] ?? null;
         if ($branch) {
             Access::branch($actor, (int) $branch);
         }
-        $vehicles = Access::scope(Vehicle::query(), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch));
-        $bookings = Access::scope(Booking::query(), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch));
-        $returns = Access::scope(Booking::query(), $actor, 'return_branch_id')->when($branch, fn ($q) => $q->where('return_branch_id', $branch));
-        $today = now();
-        $upcoming = $today->copy()->addDays(7);
+        $vehicles = Access::scope(Vehicle::query(), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->when($category, fn ($q) => $q->where('category_id', $category));
+        $rentalQuery = Booking::query()->when($category, fn ($q) => $q->whereRelation('vehicle', 'category_id', $category));
+        $bookings = Access::scope(clone $rentalQuery, $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch));
+        $returns = Access::scope(clone $rentalQuery, $actor, 'return_branch_id')->when($branch, fn ($q) => $q->where('return_branch_id', $branch));
+        $today = CarbonImmutable::now();
+        $dateRange = isset($filters['from'], $filters['to']);
+        $timezone = config('autosphere.timezone');
+        $from = $dateRange ? CarbonImmutable::createFromFormat('!Y-m-d', $filters['from'], $timezone)->utc() : $today;
+        $to = $dateRange ? CarbonImmutable::createFromFormat('!Y-m-d', $filters['to'], $timezone)->addDay()->utc() : $today->addDays(7);
+        $pickupStates = ['confirmed', 'ready_for_pickup'];
+        $returnStates = ['confirmed', 'ready_for_pickup', 'active_rental'];
+        if ($dateRange) {
+            $handled = ['overdue', 'returned', 'under_inspection', 'completed'];
+            $pickupStates = [...$pickupStates, 'active_rental', ...$handled];
+            $returnStates = [...$returnStates, ...$handled];
+        }
         $metrics = [
             'fleet' => (clone $vehicles)->whereNotIn('status', ['sold', 'archived'])->count(),
             'available' => (clone $vehicles)->where('status', 'available')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('allocations')
@@ -40,13 +60,14 @@ class AdminController extends Controller
             'maintenance' => (clone $vehicles)->where('status', 'maintenance')->count(),
             'pending' => (clone $bookings)->where('status', 'pending_confirmation')->whereExists(fn ($q) => $q->selectRaw('1')->from('allocations')
                 ->whereColumn('allocations.booking_id', 'bookings.id')->where('expires_at', '>', $today))->count(),
-            'pickups' => (clone $bookings)->whereIn('status', ['confirmed', 'ready_for_pickup'])->whereBetween('starts_at', [$today, $upcoming])->count(),
-            'returns' => (clone $returns)->whereIn('status', ['active_rental', 'confirmed', 'ready_for_pickup'])->whereBetween('ends_at', [$today, $upcoming])->count(),
+            'pickups' => (clone $bookings)->whereIn('status', $pickupStates)->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->count(),
+            'returns' => (clone $returns)->whereIn('status', $returnStates)->where('ends_at', '>=', $from)->where('ends_at', '<', $to)->count(),
             'overdue' => (clone $bookings)->whereIn('status', ['active_rental', 'overdue'])->where('ends_at', '<', $today)->count(),
             'for_sale' => (clone $vehicles)->listed()->where('sale_price', '>', 0)->where('status', '!=', 'sale_reserved')->count(),
             'sold' => (clone $vehicles)->where('status', 'sold')->count(),
         ];
         $activity = Access::scope(DB::table('audit_events'), $actor)->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->when($dateRange, fn ($q) => $q->where('created_at', '>=', $from)->where('created_at', '<', $to))
             ->when(!in_array($actor->role, ['owner', 'accountant'], true), fn ($q) => $q->where('subject', '!=', 'payment'))
             ->latest()->orderByDesc('id')->limit(10)->get(['action', 'subject', 'subject_id', 'created_at']);
         return ['metrics' => $metrics, 'activity' => $activity];
