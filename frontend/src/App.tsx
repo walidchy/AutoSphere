@@ -1,20 +1,21 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { CarFront, GitCompareArrows, Globe, Heart, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
+import { GitCompareArrows, Globe, Heart, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { AccountHome, AccountShell, BookingsList, BookingView, CustomerSales, roles } from './Account'
 import { Catalog, Compare, Home, Saved } from './Marketplace'
 import { StaffCalendar, StaffCustomers, StaffDashboard, StaffSales, StaffShell, RoleGate } from './Staff'
-import { VehicleDetail } from './VehicleDetail'
 import { useLocale } from './locale'
 import { useShortlist } from './shortlist'
 import { useMeta, useSession } from './api'
 import { Loading } from './ui'
 import { CustomerInbox } from './AccountInbox'
+import { PageState } from './PageState'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { Profile, SupportList, SupportView } from './Support'
 import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
 
 const StaffFinance = lazy(() => import('./StaffFinance'))
+const VehicleDetail = lazy(() => import('./VehicleDetail').then(module => ({ default: module.VehicleDetail })))
 const StaffAudit = lazy(() => import('./StaffAudit'))
 const StaffTransfers = lazy(() => import('./StaffTransfers'))
 const StaffDeliveryZones = lazy(() => import('./StaffDeliveryZones'))
@@ -83,10 +84,6 @@ function ScrollOnRoute() {
   return null
 }
 
-function NotFound() {
-  return <main className="wrap page-standard"><div className="empty not-found"><CarFront size={42} /><h1>Page unavailable</h1><p>The page may have moved or the link may be out of date.</p><Link className="button primary" to="/">Back to AutoSphere</Link></div></main>
-}
-
 export function App() {
   return <><a className="skip-link" href="#main-content">Skip to content</a><Header /><ScrollOnRoute />
     <div id="main-content" tabIndex={-1}><RouteErrorBoundary><Suspense fallback={<main className="wrap page-standard"><Loading /></main>}><Routes>
@@ -126,7 +123,7 @@ export function App() {
         <Route path="settings" element={<RoleGate access={roles.owner}><StaffSettings /></RoleGate>} />
         <Route path="audit" element={<RoleGate access={roles.owner}><StaffAudit /></RoleGate>} />
       </Route>
-      <Route path="*" element={<NotFound />} />
+      <Route path="*" element={<PageState problem="missing" />} />
     </Routes></Suspense></RouteErrorBoundary></div><Footer />
   </>
 }

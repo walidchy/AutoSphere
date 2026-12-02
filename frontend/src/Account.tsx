@@ -13,10 +13,11 @@ import { ReviewForm } from './Content'
 import { SalesQuotations } from './SalesQuotations'
 import { SalePayments } from './SalePayments'
 import { TransportPanel } from './RentalTransport'
+import { PageState } from './PageState'
 import { useTransportCopy } from './transportCopy'
 import type { Booking, BookingDetail, Lead, Page, TransportDetails, User } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Paging, Select, Status } from './ui'
-import { QuoteSummary } from './VehicleDetail'
+import { QuoteSummary } from './QuoteSummary'
 
 export const roles = {
   booking: ['owner', 'branch_manager', 'rental_agent', 'accountant', 'support'],
@@ -44,11 +45,11 @@ export function SignOut() {
 }
 
 export function AccountShell() {
-  const { data: user, isPending, error } = useSession()
+  const { data: user, isPending, error, refetch } = useSession()
   const { locale, t } = useLocale()
   const location = useLocation()
   if (isPending) return <main className="wrap page-standard"><Loading /></main>
-  if (error) return <main className="wrap page-standard"><ErrorBox error={error} /></main>
+  if (error) return <PageState error={error} retry={() => { void refetch() }} />
   if (!user) return <Navigate to={'/sign-in?next=' + encodeURIComponent(location.pathname)} replace />
   if (user.role !== 'customer') return <Navigate to="/staff" replace />
   const names = { en: ['My account', 'Overview', 'Reservations', 'Purchase inquiries', 'Notifications', 'Profile'], fr: ['Mon compte', 'Aperçu', 'Réservations', 'Demandes d’achat', 'Notifications', 'Profil'], ar: ['حسابي', 'نظرة عامة', 'الحجوزات', 'طلبات الشراء', 'الإشعارات', 'الملف الشخصي'] }[locale]
@@ -203,7 +204,7 @@ export function BookingView({ staff = false }: { staff?: boolean }) {
   const root = staff ? 'staff' : 'customer'
   const result = useQuery({ queryKey: [root, 'booking', id], queryFn: () => api<BookingDetail>('/' + root + '/bookings/' + id) })
   if (result.isPending) return <Loading />
-  if (!result.data || !user) return <ErrorBox error={result.error} />
+  if (!result.data || !user) return <PageState workspace error={result.error} retry={() => { void result.refetch() }} />
   const { booking, balance, events, invoice, transport } = result.data
   return <><div className="page-heading"><p className="eyebrow"><span /> {booking.reference}</p><h1>{booking.vehicle.brand} {booking.vehicle.model}</h1>
     {!!booking.requested_category_id && <p>{label('classType')} · {meta?.categories.find(category => category.id === booking.requested_category_id)?.name}</p>}

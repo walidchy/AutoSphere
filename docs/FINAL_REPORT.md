@@ -9,7 +9,7 @@ The application has local demonstration coverage for one-way rentals, fixed-zone
 | Area | Current assessment |
 | --- | --- |
 | Local demonstration | Verified on native PostgreSQL and desktop/mobile Chromium |
-| Portfolio demonstration | AutoSphere is featured with a screenshot and source link. The public portfolio and the local application demo are available for review. |
+| Portfolio demonstration | The public portfolio features AutoSphere with a six-image gallery and GitHub link. The application demo runs locally. |
 | Private real-business use | Requires operating policy, account security, secure file handling, and approved financial processes |
 | Public commercial deployment | Requires payment, security, privacy, performance, and deployment verification |
 
@@ -49,7 +49,7 @@ Pricing uses integer minor units and chooses the least-cost combination of appli
 
 The current role model includes owner, branch manager, rental agent, sales agent, accountant, fleet manager, support, content manager, and customer. The owner can reach all branch records. Staff access a module based on role and its data based on branch. Customers can reach only their own rentals, invoices, support conversations, and sales quotations.
 
-The inspected application has 43 PostgreSQL tables, 20 migrations, 124 versioned API route definitions, 59 backend application PHP files, and 40 frontend application source files.
+The inspected application has 43 PostgreSQL tables, 20 migrations, 124 versioned API route definitions, 59 backend application PHP files, and 42 frontend application source files.
 
 ## Workflow design
 
@@ -60,15 +60,16 @@ The inspected application has 43 PostgreSQL tables, 20 migrations, 124 versioned
 
 ## Implementation and verification
 
-The tested application revision is [e7ac5b5](https://github.com/walidchy/AutoSphere/commit/e7ac5b5509d47d70ec2e55a6fad89fb2d5aa8d8b). The portfolio card is tracked separately in the [portfolio revision](https://github.com/walidchy/Walid-Chyboub/commit/aa9035d83d63d4250272905273ce5218fb6202eb).
+The delivery and collection implementation is available in [86b4fe2](https://github.com/walidchy/AutoSphere/commit/86b4fe22fe5b26691f904b36e26f030644c7d0f2). To identify the checked-out revision of this report and its accompanying application, run `git rev-parse HEAD`. The deployed portfolio gallery is tracked in [1b697ff](https://github.com/walidchy/Walid-Chyboub/commit/1b697ff).
 
-- **Backend**. Native PHP 8.2 and PostgreSQL 18. PHPUnit passed 35 tests and 531 assertions. The new cases cover delivery pricing, travel windows, scoped addresses, dispatch recovery, collection, and invoice totals. The suite also covers concurrent booking capacity, branch isolation, private documents, CORS, and image processing.
+- **Backend**. Native PHP 8.2 and PostgreSQL 18. PHPUnit passed 36 tests and 536 assertions. The suite covers concurrent booking capacity, branch isolation, private documents, CORS, image processing, delivery pricing and travel windows, dispatch recovery, collection, invoice totals, and redaction of API errors in debug mode.
 - **Frontend**. ESLint, TypeScript, and the production Vite build passed. Vitest passed 3 display tests.
 - **Browser**. The nine baseline scenarios cover browsing, RTL, one-way and class booking, rental and staff operations, publishing, and galleries. A new Chromium scenario verified delivery quoting, address retention when editing, customer booking, and the staff transport filter. The portfolio uses six application screenshots. [Application screenshots](screenshots/) · [Live portfolio entry](https://walid-chyboub.vercel.app/#autosphere)
 - **Dependency audits**. Composer and npm reported zero advisories in the locked dependency sets during verification.
 - **Release checks**. Laravel generated configuration and route caches. The local preflight passed PostgreSQL, migration, session, queue, cache, and private storage probes. A separate database queue worker processed a synthetic job and wrote a verified cache result. Live mail, payment, and managed infrastructure checks require the target environment.
-- **Performance**. A local production build reported a 497.37 kB main JavaScript chunk and a 420.60 kB separately loaded finance chunk. The main and finance chunks were approximately 150 kB and 120 kB gzip. Production load, network, and Core Web Vitals measurements remain open.
+- **Performance**. Vite produced a 493.83 kB main JavaScript chunk (150.00 kB gzip). Vehicle details and finance load separately at 15.26 kB and 420.61 kB respectively. Production load, network, and Core Web Vitals measurements remain open.
 - **Accessibility**. Mobile and desktop navigation, dialog accessibility primitives, visible focus, RTL direction, and reduced motion are present. Screen-reader, contrast, and cross-browser audits remain open.
+- **Recovery**. Primary pages show localized missing, restricted, expired-session, offline, and outage states. Recoverable failures offer a retry. A failed CSRF validation refreshes the session token once. The operations dashboard uses a metric skeleton during its first load. Unexpected API errors retain a support reference and keep internal details in server logs.
 
 ## Requirement inventory
 
@@ -133,7 +134,7 @@ Each numbered requirement in the brief counts once. The strict completion percen
 | 55. Backend architecture | Partially implemented | Laravel modular monolith with controllers, models, form validation, services, scheduler, and commands. Additional domain modules and production jobs remain open. |
 | 56. REST API | Partially implemented | Versioned REST routes, scoped resources, error codes, throttles, correlation IDs, and Stripe webhooks are documented. A complete OpenAPI schema remains open. |
 | 57. Frontend architecture | Partially implemented | React routes, data fetching, reusable components, forms, and chunk loading are present. Advanced tables and file workflows remain open. |
-| 58. Error handling | Partially implemented | API responses and correlation IDs, action feedback, skeleton states, and a localized route error boundary are present. Hosted error telemetry remains open. |
+| 58. Error handling | Partially implemented | API redaction and correlation IDs, bounded connection attempts, one-time CSRF refresh, dashboard skeleton, and localized recovery states are present. Hosted error telemetry remains open. |
 | 59. Performance | Partially implemented | Local production build and bundle sizes are measured. Production load, caching, and mobile network metrics remain open. |
 | 60. SEO | Partially implemented | Basic page metadata, routing, and original favicon are present. Per-listing metadata, sitemap, structured data, and server rendering remain open. |
 | 61. Settings | Partially implemented | Owner manages agencies, options, categories, promotions, and homepage. Currency and timezone are deployment settings. Additional runtime policies remain open. |
@@ -153,6 +154,7 @@ Each numbered requirement in the brief counts once. The strict completion percen
 
 - The system commits a specific vehicle during the request, including for enabled classes. One-way rentals and staff transfers move inventory at recorded arrival. A planned transfer blocks incompatible bookings from departure until closure. Future reservations at the new location open after arrival.
 - MAD and Africa/Casablanca are the deployment defaults. Quote dates are interpreted on the server in the business timezone. Language selection translates core navigation, search, reservation forms, authentication controls, and customer notifications. Arabic changes the document direction. Administrative workflows and some public copy still need full translation coverage.
+- Delivery and collection use fixed branch-managed postal zones. Staff manually record driver milestones. Automatic routing and live driver tracking remain open. PostgreSQL sessions use UTC for booking and travel allocations. Existing stored instants were preserved during the upgrade.
 - Rental balance payments have Stripe Checkout and refund support. Purchase settlement and vehicle security deposits use staff-recorded transactions. Provider sandbox execution, merchant credentials, and live reconciliation remain required for commercial launch.
 - Manual identity review policies, upload scanning and retention, production email delivery, and compliance reminders remain release blockers. Account recovery and verification passed locally with fixture mail delivery.
 - The invoice and quotation layouts are development templates. Business reviewers must validate the actual contracts, fees, cancellation policies, tax treatment, and privacy terms for the relevant jurisdiction.

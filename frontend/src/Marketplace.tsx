@@ -10,6 +10,7 @@ import { useToast } from './Toast'
 import { readVehicles, useShortlist } from './shortlist'
 import type { Meta, Page, Vehicle } from './types'
 import { ErrorBox, Field, money, Paging, Select } from './ui'
+import { PageState } from './PageState'
 
 type Mode = 'rent' | 'buy'
 
@@ -285,7 +286,7 @@ export function Catalog({ mode }: { mode: Mode }) {
             <button className="icon-button" aria-label="List view" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={18} /></button>
           </div>
         </div>
-        <ErrorBox error={results.error} />
+        {results.isError && <PageState workspace error={results.error} retry={() => { void results.refetch() }} />}
         {results.isPending ? <FleetSkeleton /> : results.data?.data.length ? <>
           <div className={'vehicle-grid catalog-grid ' + (layout === 'list' ? 'list-layout' : '')}>
             {results.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} search={mode === 'buy' ? '?mode=buy' : itinerary.size ? '?' + itinerary : ''} />)}

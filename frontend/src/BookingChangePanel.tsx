@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import type { BookingChange, BookingDetail, Quote } from './types'
 import { dateLabel, ErrorBox, Field, money, Status } from './ui'
-import { QuoteSummary } from './VehicleDetail'
+import { QuoteSummary } from './QuoteSummary'
 
 function RequestForm({ detail }: { detail: BookingDetail }) {
   const client = useQueryClient()

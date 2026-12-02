@@ -9,7 +9,8 @@ import { useLocale } from './locale'
 import { PublishedReviews } from './Content'
 import { readVehicles } from './shortlist'
 import { TransportFields, transportFrom } from './RentalTransport'
-import { useTransportCopy } from './transportCopy'
+import { QuoteSummary } from './QuoteSummary'
+import { PageState } from './PageState'
 import { VehicleGallery } from './VehicleGallery'
 import type { Booking, Lead, MediaPhoto, Meta, Quote, RentalOption, TransportInput, Vehicle } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Select, Status } from './ui'
@@ -18,25 +19,6 @@ type RentalSelection = { vehicle_id: number; class_category_id?: never } | { cla
 export type RentalInput = RentalSelection & TransportInput & { branch_id: number; return_branch_id: number; starts_at: string; ends_at: string; options: number[]; coupon?: string }
 
 type Details = { vehicle: Vehicle; gallery?: MediaPhoto[]; options: RentalOption[]; busy: { starts_at: string; ends_at: string }[] }
-
-export function QuoteSummary({ quote }: { quote: Quote }) {
-  const label = useCommerceCopy()
-  const transport = useTransportCopy()
-  const { locale } = useLocale()
-  const price = (value: number) => money(value, quote.currency, locale)
-  const hours = quote.hours && quote.hours <= 48 ? quote.hours : null
-  const duration = hours ? hours + ' ' + label(hours === 1 ? 'hour' : 'hours') : quote.days + ' ' + label(quote.days === 1 ? 'day' : 'days')
-  return <dl className="quote-summary">
-    <div><dt>{label('base')} · {duration}</dt><dd>{price(quote.base)}</dd></div>
-    {quote.options.map(option => <div key={option.id}><dt>{option.name}</dt><dd>{price(option.amount)}</dd></div>)}
-    {quote.transport?.delivery && <div><dt>{transport.delivery} · {quote.transport.delivery.name}</dt><dd>{price(quote.transport.delivery.fee)}</dd></div>}
-    {quote.transport?.collection && <div><dt>{transport.collection} · {quote.transport.collection.name}</dt><dd>{price(quote.transport.collection.fee)}</dd></div>}
-    {!!quote.discount && <div><dt>{quote.promotion?.name || label('discount')}</dt><dd>−{price(quote.discount)}</dd></div>}
-    <div><dt>{label('rentalTotal')}</dt><dd><strong>{price(quote.total)}</strong></dd></div>
-    <div><dt>{label('deposit')}</dt><dd>{price(quote.deposit)}</dd></div>
-    <div><dt>{label('distance')}</dt><dd>{quote.included_km} km</dd></div>
-  </dl>
-}
 
 function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: RentalOption[]; meta?: Meta }) {
   const label = useCommerceCopy()
@@ -169,7 +151,7 @@ export function VehicleDetail() {
     localStorage.setItem('autosphere.recent', JSON.stringify([vehicle, ...readVehicles('autosphere.recent').filter(item => item.id !== vehicle.id)].slice(0, 6)))
   }, [vehicle])
   if (detail.isPending) return <main className="wrap page-standard"><Loading /></main>
-  if (detail.isError || !detail.data || !vehicle) return <main className="wrap page-standard"><ErrorBox error={detail.error} /><Link to="/rent">Return to the fleet</Link></main>
+  if (detail.isError || !detail.data || !vehicle) return <PageState error={detail.error} retry={() => { void detail.refetch() }} />
   const buy = (!!vehicle.sale_price && params.get('mode') === 'buy') || !vehicle.daily_rate
   const branch = meta?.branches.find(item => item.id === vehicle.branch_id)
   function changeMode(value: string) {

@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'api_failure' => 'AutoSphere est temporairement indisponible.',
+    'api_missing' => 'Cette ressource est indisponible.',
     'transport_area' => 'Choisissez une zone active correspondant à l’agence et au code postal.',
     'transport_advance' => 'Choisissez une heure qui laisse le temps de partir de l’agence.',
     'transport_fee_required' => 'Cette zone doit proposer la livraison ou la collecte.',
