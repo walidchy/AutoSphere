@@ -30,3 +30,5 @@ Serve the SPA and Laravel on one HTTPS origin where possible. For a supported su
 Set `PRIVATE_STORAGE_ROOT` to a writable private volume shared by workers and application instances. Mount it outside all web roots. Use database-backed queue and session storage when running multiple instances, or provision another shared driver. For managed PostgreSQL over TCP, configure `DB_SSLMODE=verify-full` and set `DB_SSLROOTCERT` to the database provider’s CA certificate path. Configure authenticated database access, private cache access, and scheduled backups.
 
 Use separate payment signing keys across sandbox and live environments. See [PAYMENTS.md](PAYMENTS.md) for mode and credential requirements.
+
+The scheduler runs `fleet:notify-maintenance` hourly. `AUTOSPHERE_MAINTENANCE_NOTICE_DAYS` and `AUTOSPHERE_MAINTENANCE_NOTICE_KM` default to 14 days and 500 km. Set either lead window to zero to send at that target. Date checks use the configured business time zone. Delivery is in the staff inbox and tracked per order, recipient, and stage. Run `php artisan fleet:notify-maintenance` to verify the job on an isolated demo.

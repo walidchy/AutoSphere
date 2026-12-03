@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 final class MaintenanceOrders
 {
+    public const STAFF_ROLES = ['fleet_manager', 'branch_manager'];
+
     public const KINDS = ['service', 'repair', 'oil', 'tires', 'battery', 'bicycle', 'inspection', 'cleaning', 'accident', 'insurance'];
 
     public const ELIGIBLE_STATES = ['available', 'cleaning', 'maintenance'];

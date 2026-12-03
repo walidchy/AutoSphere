@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowRightLeft, BadgePercent, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Truck, Users, Wrench } from 'lucide-react'
+import { Activity, ArrowRightLeft, BadgePercent, Bell, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Truck, Users, Wrench } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { roles, SignOut } from './Account'
-import { api, useMeta, useSession } from './api'
+import { api, useInbox, useMeta, useSession } from './api'
 import { useLocale } from './locale'
 import { SalesQuotations } from './SalesQuotations'
 import { SalePayments } from './SalePayments'
@@ -18,6 +18,7 @@ const navigation = [
   ['Reservations', '/staff/bookings', ClipboardList, roles.booking], ['Availability calendar', '/staff/calendar', CalendarDays, roles.calendar],
   ['Branch transfers', '/staff/transfers', ArrowRightLeft, roles.fleet],
   ['Fleet maintenance', '/staff/maintenance', Wrench, roles.fleet],
+  ['Notifications', '/staff/notifications', Bell, roles.fleet],
   ['Delivery zones', '/staff/delivery-zones', Truck, roles.owner],
   ['Sales pipeline', '/staff/sales', Activity, roles.sales], ['Customer directory', '/staff/customers', Users, roles.customers],
   ['Support desk', '/staff/support', Headphones, roles.support],
@@ -33,6 +34,7 @@ export function StaffShell() {
   const { data: user, isPending, error, refetch } = useSession()
   const location = useLocation()
   const { locale } = useLocale()
+  const { data: inbox } = useInbox(1, user && roles.fleet.includes(user.role) ? user : null, true)
   if (isPending) return <main className="wrap page-standard"><Loading /></main>
   if (error) return <PageState error={error} retry={() => { void refetch() }} />
   if (!user) return <Navigate to={'/sign-in?next=' + encodeURIComponent(location.pathname + location.search)} replace />
@@ -41,6 +43,7 @@ export function StaffShell() {
     label: ({
       '/staff/transfers': { en: label, fr: 'Transferts entre agences', ar: 'نقل المركبات بين الفروع' },
       '/staff/maintenance': { en: label, fr: 'Entretien de la flotte', ar: 'صيانة الأسطول' },
+      '/staff/notifications': { en: label, fr: 'Notifications', ar: 'الإشعارات' },
       '/staff/delivery-zones': { en: label, fr: 'Zones de livraison', ar: 'مناطق التوصيل' },
       '/staff/media': { en: label, fr: 'Médiathèque', ar: 'مكتبة الوسائط' },
     } as Record<string, Record<typeof locale, string>>)[path]?.[locale] ?? label,
@@ -50,7 +53,9 @@ export function StaffShell() {
   return <main className="workspace staff-workspace wrap">
     <aside className="workspace-sidebar"><div className="workspace-title"><strong>Operations</strong><small>{nice(user.role)}</small></div>
       <nav aria-label="Business navigation">{links.map(({ label, path, icon: Icon }) =>
-        <NavLink end={path === '/staff'} to={path} key={path}><Icon size={18} />{label}</NavLink>)}</nav><SignOut />
+        <NavLink end={path === '/staff'} to={path} key={path}><Icon size={18} />{label}
+          {path === '/staff/notifications' && !!inbox?.unread && <bdi className="workspace-unread">{inbox.unread.toLocaleString(locale)}</bdi>}
+        </NavLink>)}</nav><SignOut />
     </aside>
     <div className="workspace-content">
       <div className="staff-search-toolbar"><StaffSearch key={user.id} pages={links} fleet={roles.fleet.includes(user.role)} rental={roles.rental.includes(user.role)} /></div>

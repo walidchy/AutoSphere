@@ -5,7 +5,6 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useParams, useSearchParam
 import { api, useMeta, useSession } from './api'
 import { BookingChangePanel } from './BookingChangePanel'
 import { DocumentPanel } from './DocumentPanel'
-import { VerificationNotice } from './AccountInbox'
 import { useLocale } from './locale'
 import { useCommerceCopy } from './commerceCopy'
 import { PaymentHistory } from './PaymentHistory'
@@ -42,6 +41,26 @@ export function SignOut() {
     onSuccess: () => window.location.replace('/'),
   })
   return <><button className="button outline" disabled={mutation.isPending} onClick={() => mutation.mutate()}><LogOut size={16} />{label('signOut')}</button><ErrorBox error={mutation.error} /></>
+}
+
+const verificationCopy = {
+  en: ['Verify your email to continue with bookings and inquiries.', 'Send verification email', 'Verification email requested.'],
+  fr: ['Vérifiez votre adresse e-mail pour réserver ou envoyer une demande.', 'Envoyer l’e-mail de vérification', 'E-mail de vérification demandé.'],
+  ar: ['أكد بريدك الإلكتروني للمتابعة بالحجز أو إرسال طلب.', 'إرسال رسالة التحقق', 'تم طلب إرسال رسالة التحقق.'],
+}
+
+function VerificationNotice() {
+  const { data: meta } = useMeta()
+  const { data: user } = useSession()
+  const { locale } = useLocale()
+  const verify = useMutation({ mutationFn: () => api('/auth/verify-email', { method: 'POST' }) })
+  if (!meta?.verify_email || !user || user.email_verified_at) return null
+  const [text, send, sent] = verificationCopy[locale]
+  return <div className="notice verify-notice">
+    <div className="stack"><p>{text}</p><ErrorBox error={verify.error} />
+      {verify.isSuccess ? <p role="status">{sent}</p> : <button className="button outline" disabled={verify.isPending} onClick={() => verify.mutate()}>{send}</button>}
+    </div>
+  </div>
 }
 
 export function AccountShell() {

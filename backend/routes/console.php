@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\Availability;
 use App\Services\CustomerUpdates;
+use App\Services\MaintenanceReminders;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -77,6 +78,11 @@ Artisan::command('fleet:notify-pickups', function () {
     });
 })->purpose('Remind customers of pickups in the next 24 hours');
 
+Artisan::command('fleet:notify-maintenance', function (MaintenanceReminders $reminders) {
+    $this->info('Maintenance reminders delivered: '.$reminders->send());
+})->purpose('Send in-app service reminders to responsible fleet staff');
+
 Schedule::command('fleet:expire-holds')->everyMinute()->withoutOverlapping();
 Schedule::command('fleet:mark-overdue')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('fleet:notify-pickups')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('fleet:notify-maintenance')->hourly()->withoutOverlapping();

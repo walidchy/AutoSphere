@@ -376,6 +376,63 @@ class RentalWorkflowTest extends TestCase
         $this->postJson('/api/v1/catalog/quote', $later)->assertOk();
     }
 
+    public function test_maintenance_reminders_follow_current_service_schedules_and_branch_permissions(): void
+    {
+        config(['autosphere.maintenance_notice_days' => 14, 'autosphere.maintenance_notice_km' => 500]);
+        $branch = $this->vehicle->branch_id;
+        $otherBranch = $this->otherBranchAgent->branch_id;
+        $manager = User::factory()->create(['role' => 'fleet_manager', 'branch_id' => $branch]);
+        $otherManager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $otherBranch]);
+        User::factory()->create(['role' => 'branch_manager', 'branch_id' => $branch, 'active' => false]);
+        User::factory()->create(['role' => 'rental_agent', 'branch_id' => $branch]);
+        $completed = function (string $kind, string $closed, array $targets = []) use ($branch) {
+            return DB::table('maintenance_work_orders')->insertGetId([
+                'vehicle_id' => $this->vehicle->id, 'branch_id' => $branch, 'created_by' => $this->owner->id, 'released_by' => $this->owner->id,
+                'status' => 'completed', 'kind' => $kind, 'title' => 'Demo service', 'currency' => 'MAD',
+                'planned_start' => '2027-02-01 09:00:00+00', 'planned_end' => '2027-02-02 10:00:00+00',
+                'closed_at' => $closed, ...$targets,
+            ]);
+        };
+        $oldOil = $completed('oil', '2027-02-01', ['next_service_on' => '2027-02-07']);
+        $oil = $completed('oil', '2027-02-02', ['next_service_on' => '2027-02-22', 'next_service_mileage' => 1050]);
+        $tires = $completed('tires', '2027-02-03', ['next_service_mileage' => 1000]);
+        $completed('cleaning', '2027-02-04');
+        $this->artisan('fleet:notify-maintenance')->expectsOutput('Maintenance reminders delivered: 4')->assertSuccessful();
+        $this->artisan('fleet:notify-maintenance')->expectsOutput('Maintenance reminders delivered: 0')->assertSuccessful();
+        $this->assertDatabaseMissing('maintenance_reminder_deliveries', ['work_order_id' => $oldOil]);
+
+        $inbox = '/api/v1/account/notifications';
+        $managerNotice = DB::table('maintenance_reminder_deliveries')->where('work_order_id', $oil)->where('user_id', $manager->id)->value('notification_id');
+        $ownerNotice = DB::table('maintenance_reminder_deliveries')->where('work_order_id', $oil)->where('user_id', $this->owner->id)->value('notification_id');
+        $this->actingAs($this->customer)->getJson($inbox)->assertOk()->assertJsonPath('unread', 0);
+        $this->actingAs($manager)->getJson($inbox)->assertOk()->assertJsonPath('unread', 2)
+            ->assertJsonFragment(['next_service_on' => '2027-02-22'])->assertJsonFragment(['kind' => 'tires']);
+        $this->postJson($inbox.'/'.$ownerNotice.'/read')->assertNotFound();
+        $this->postJson($inbox.'/'.$managerNotice.'/read')->assertNoContent();
+        $this->getJson($inbox)->assertOk()->assertJsonPath('unread', 1);
+
+        $this->travel(1)->minutes();
+        $this->vehicle->update(['mileage' => 1000]);
+        $this->artisan('fleet:notify-maintenance')->expectsOutput('Maintenance reminders delivered: 2')->assertSuccessful();
+        $this->getJson($inbox)->assertOk()->assertJsonPath('data.0.data.stage', 'due')->assertJsonPath('data.0.data.kind', 'tires');
+        $this->assertDatabaseHas('maintenance_reminder_deliveries', ['work_order_id' => $tires, 'stage' => 'due', 'user_id' => $manager->id]);
+
+        $this->vehicle->update(['branch_id' => $otherBranch]);
+        $this->getJson($inbox)->assertOk()->assertJsonPath('unread', 0)->assertJsonCount(0, 'data');
+        $this->postJson($inbox.'/'.$managerNotice.'/read')->assertNotFound();
+        $this->artisan('fleet:notify-maintenance')->expectsOutput('Maintenance reminders delivered: 2')->assertSuccessful();
+        $this->actingAs($otherManager)->getJson($inbox)->assertOk()->assertJsonPath('unread', 2);
+
+        $this->travelTo(CarbonImmutable::parse('2027-02-22 09:20:00 UTC'));
+        $this->artisan('fleet:notify-maintenance')->expectsOutput('Maintenance reminders delivered: 2')->assertSuccessful();
+        $this->getJson($inbox)->assertOk()->assertJsonPath('data.0.data.stage', 'due')->assertJsonPath('data.0.data.kind', 'oil');
+        $completed('oil', '2027-02-20');
+        $this->getJson($inbox)->assertOk()->assertJsonPath('unread', 1)->assertJsonPath('data.0.data.kind', 'tires');
+        $this->postJson($inbox.'/read-all')->assertNoContent();
+        $this->getJson($inbox)->assertOk()->assertJsonPath('unread', 0);
+        $this->artisan('fleet:notify-maintenance')->expectsOutput('Maintenance reminders delivered: 0')->assertSuccessful();
+    }
+
     public function test_cancelling_a_maintenance_plan_releases_only_its_calendar_block(): void
     {
         $this->actingAs($this->owner);

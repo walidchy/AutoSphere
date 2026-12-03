@@ -13,7 +13,7 @@
 | Marketplace | Rental and sales listings, filters, comparison, favorites, vehicle photo galleries, guides, and reviews |
 | Rentals | One-way and vehicle-class reservations, hourly and multi-day pricing, branch hours, fixed-zone delivery and collection, expiring holds, inspections, and invoices |
 | Sales | Inquiries, test drives scheduled within branch hours, revisioned quotations, purchase deposits, balances, refunds, and receipts |
-| Operations | Fleet dashboard, availability calendar, maintenance work orders and inspections, branch transfers, staff permissions, audit logs, Ctrl+K search, financial reporting, content editing, and a media library |
+| Operations | Fleet dashboard, availability calendar, maintenance work orders and reminders, branch transfers, staff permissions, audit logs, Ctrl+K search, financial reporting, content editing, and a media library |
 | Customer portal | Booking and payment history, private documents, notifications, support, and account preferences |
 
 AutoSphere is available as a local portfolio demo with **54 sample vehicles across three fictional branches**. The interface includes English, French, and Arabic flows with Arabic RTL layouts. The [implementation report](docs/FINAL_REPORT.md) tracks coverage and remaining production work.
@@ -69,6 +69,8 @@ Fresh demo databases include one delivery and collection zone per sample branch.
 
 To try maintenance, sign in as owner and open **Fleet maintenance**, or use a vehicle’s **Maintenance** link in Fleet inventory. Schedule a work order to reserve workshop time. Starting work takes the vehicle out of service, and approving its release records the inspection, mileage, and parts and labor costs.
 
+Fresh demo databases include a service reminder under **Notifications** for the owner and Casablanca fleet staff. For your own work orders, enter a next service date or mileage at release. The scheduler evaluates service targets hourly, and `php artisan fleet:notify-maintenance` runs the check immediately.
+
 <details>
 <summary>Windows upload setup</summary>
 
@@ -92,7 +94,7 @@ php -d ('upload_tmp_dir=' + $uploadDir.FullName) -d display_errors=0 -S 127.0.0.
 | `frontend/e2e/` | Chromium customer and staff journeys | `npm run test:e2e` |
 | `docs/` | API, deployment, payment setup, and implementation evidence | [Implementation report](docs/FINAL_REPORT.md) |
 
-PHPUnit requires an isolated `autosphere_test` database. For Playwright, migrate and seed a separate `autosphere_browser_demo` database, point Laravel at it, and run `npx playwright install chromium` from `frontend/` if needed. Export `AUTOSPHERE_DEMO_PASSWORD` and `AUTOSPHERE_E2E_URL` for the browser runner. Set `AUTOSPHERE_BROWSER_CHANNEL=chrome` to use an installed Chrome.
+PHPUnit requires an isolated `autosphere_test` database. For Playwright, migrate and seed a fresh `autosphere_browser_demo` database, point Laravel at it, and run `npx playwright install chromium` from `frontend/` if needed. Export `AUTOSPHERE_DEMO_PASSWORD` and `AUTOSPHERE_E2E_URL` for the browser runner. Set `AUTOSPHERE_BROWSER_CHANNEL=chrome` to use an installed Chrome.
 
 AutoSphere uses PostgreSQL exclusion constraints and transaction locks to protect booking capacity, including concurrent requests for a vehicle class. The card integration is disabled by default and has local test coverage for signed webhooks, settlement, cancellation, and refunds. Hosted payment verification, real email, and public deployment remain deferred.
 

@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Booking;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Services\MaintenanceReminders;
 use App\Services\Pricing;
 use App\Services\RentalDates;
 use Carbon\CarbonImmutable;
@@ -153,6 +154,18 @@ class DatabaseSeeder extends Seeder
             }
             DB::table('allocations')->insert(['vehicle_id' => $vehicles[4]->id, 'kind' => 'maintenance', 'label' => 'Scheduled service',
                 'starts_at' => $now->copy()->addDay(), 'ends_at' => $now->copy()->addDays(2), 'created_at' => $now, 'updated_at' => $now]);
+            $serviced = $vehicles[3];
+            DB::table('maintenance_work_orders')->insert([
+                'vehicle_id' => $serviced->id, 'branch_id' => $serviced->branch_id, 'created_by' => $actor->id, 'released_by' => $actor->id,
+                'status' => 'completed', 'kind' => 'oil', 'title' => 'Demo oil and filter service', 'provider' => 'Demo workshop',
+                'planned_start' => $now->copy()->subMonths(3), 'planned_end' => $now->copy()->subMonths(3)->addHour(),
+                'started_at' => $now->copy()->subMonths(3), 'closed_at' => $now->copy()->subMonths(3)->addHour(),
+                'parts_cost' => 28000, 'labor_cost' => 12000, 'currency' => config('autosphere.currency'),
+                'completed_mileage' => $serviced->mileage - 3000, 'next_service_mileage' => $serviced->mileage + 500,
+                'next_service_on' => $now->copy()->setTimezone(config('autosphere.timezone'))->toDateString(),
+                'closure_notes' => 'Synthetic service record with completed inspection.', 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            app(MaintenanceReminders::class)->send();
             DB::table('support_tickets')->insert(['user_id' => $customer->id, 'subject' => 'Pickup information',
                 'message' => 'Synthetic request for pickup directions.', 'created_at' => $now, 'updated_at' => $now]);
             DB::table('site_content')->insert([

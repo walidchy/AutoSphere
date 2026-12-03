@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
 import { useLocale } from './locale'
+import { maintenanceKindNames, maintenanceKinds as kinds, type MaintenanceKind } from './maintenanceCopy'
 import { useToast } from './Toast'
 import type { Page, Vehicle } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Paging, Select } from './ui'
 
-const kinds = ['service', 'repair', 'oil', 'tires', 'battery', 'bicycle', 'inspection', 'cleaning', 'accident', 'insurance'] as const
 const statuses = ['planned', 'in_progress', 'completed', 'cancelled'] as const
 type OrderStatus = typeof statuses[number]
 type Action = Exclude<OrderStatus, 'planned'>
@@ -24,7 +24,6 @@ const labels = {
     approval: 'I inspected the vehicle and approve it for rental or sale.', releasedBy: 'Approved by', started: 'Started', closed: 'Closed',
     downtime: 'Actual downtime (hours)', overrun: 'The planned window ended. The vehicle stays unavailable until release is approved.',
     expired: 'The planned window ended before work started. Cancel this order to plan another window.',
-    kinds: ['Scheduled service', 'Repair', 'Oil change', 'Tire service', 'Battery service', 'Bicycle maintenance', 'Technical inspection', 'Cleaning', 'Accident repair', 'Insurance repair'],
     statuses: ['Planned', 'In progress', 'Completed', 'Cancelled'],
   },
   fr: {
@@ -38,7 +37,6 @@ const labels = {
     approval: 'J’ai inspecté le véhicule et j’autorise sa location ou sa vente.', releasedBy: 'Validé par', started: 'Début réel', closed: 'Clôture',
     downtime: 'Immobilisation réelle (heures)', overrun: 'Le créneau est terminé. Le véhicule reste indisponible jusqu’à validation.',
     expired: 'Le créneau est terminé et les travaux n’ont pas commencé. Annulez cet ordre pour replanifier.',
-    kinds: ['Entretien planifié', 'Réparation', 'Vidange', 'Pneumatiques', 'Batterie', 'Entretien vélo', 'Contrôle technique', 'Nettoyage', 'Réparation après accident', 'Réparation assurance'],
     statuses: ['Planifié', 'En cours', 'Terminé', 'Annulé'],
   },
   ar: {
@@ -52,13 +50,12 @@ const labels = {
     approval: 'فحصت المركبة وأوافق على تأجيرها أو بيعها.', releasedBy: 'اعتمدها', started: 'بداية العمل', closed: 'الإغلاق',
     downtime: 'مدة التوقف الفعلية (ساعات)', overrun: 'انتهت الفترة المقررة. تظل المركبة غير متاحة إلى أن يتم اعتماد إعادتها للخدمة.',
     expired: 'انتهت الفترة قبل بدء العمل. ألغِ الأمر لجدولة فترة أخرى.',
-    kinds: ['صيانة مجدولة', 'إصلاح', 'تغيير الزيت', 'صيانة الإطارات', 'صيانة البطارية', 'صيانة الدراجة', 'فحص تقني', 'تنظيف', 'إصلاح بعد حادث', 'إصلاح تأميني'],
     statuses: ['مجدول', 'قيد العمل', 'مكتمل', 'ملغى'],
   },
 }
 
 type WorkOrder = {
-  id: number; kind: typeof kinds[number]; status: OrderStatus; title: string; provider: string | null
+  id: number; kind: MaintenanceKind; status: OrderStatus; title: string; provider: string | null
   reference: string; brand: string; model: string; branch_name: string; mileage: number; currency: string
   planned_start: string; planned_end: string; started_at: string | null; closed_at: string | null; released_by_name: string | null
   parts_cost: number | null; labor_cost: number | null; closure_notes: string | null; completed_mileage: number | null
@@ -88,7 +85,7 @@ function WorkOrderCard({ order, timezone, refresh }: { order: WorkOrder; timezon
     <div className="section-head"><div><h3>{order.title}</h3><p className="muted"><bdi>{order.reference}</bdi> · {order.brand} {order.model} · {order.branch_name}</p></div>
       <span className={'status status-' + order.status}>{copy.statuses[statuses.indexOf(order.status)]}</span></div>
     <dl className="quote-summary">
-      <div><dt>{copy.kind}</dt><dd>{copy.kinds[kinds.indexOf(order.kind)]}</dd></div>
+      <div><dt>{copy.kind}</dt><dd>{maintenanceKindNames[locale][kinds.indexOf(order.kind)]}</dd></div>
       {order.provider && <div><dt>{copy.provider}</dt><dd>{order.provider}</dd></div>}
       <div><dt>{copy.start}</dt><dd>{local(order.planned_start)}</dd></div><div><dt>{copy.end}</dt><dd>{local(order.planned_end)}</dd></div>
       {order.started_at && <div><dt>{copy.started}</dt><dd>{local(order.started_at)}</dd></div>}
@@ -176,7 +173,7 @@ export default function StaffMaintenance() {
           <Field label={copy.vehicle}><Select name="vehicle_id" value={selected} onChange={event => setSelection(event.target.value)} required>
             <option value="">{copy.choose}</option>{candidates.data?.map(item => <option key={item.id} value={item.id}>{item.reference} · {item.brand} {item.model}</option>)}
           </Select></Field>
-          <Field label={copy.kind}><Select name="kind">{kinds.map((kind, index) => <option key={kind} value={kind}>{copy.kinds[index]}</option>)}</Select></Field>
+          <Field label={copy.kind}><Select name="kind">{kinds.map((kind, index) => <option key={kind} value={kind}>{maintenanceKindNames[locale][index]}</option>)}</Select></Field>
           <Field label={copy.summary}><input name="title" required maxLength={150} /></Field>
           <Field label={copy.provider}><input name="provider" maxLength={150} /></Field>
           <Field label={copy.start}><input name="starts_at" type="datetime-local" required /></Field>
