@@ -1,3 +1,5 @@
+import type { MaintenanceKind } from './maintenanceCopy'
+
 export type User = { id: number; name: string; email: string; role: string; branch_id: number | null; active: boolean; phone?: string | null; locale: 'en' | 'fr' | 'ar'; email_updates: boolean; email_verified_at: string | null }
 export const branchDays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
 export type BranchDay = typeof branchDays[number]
@@ -30,3 +32,8 @@ export type Page<T> = { data: T[]; current_page: number; last_page: number; tota
 export type CalendarEntry = { id: number; vehicle_id: number; work_order_id: number | null; kind: string; starts_at: string; ends_at: string; label: string | null; brand: string; model: string; reference: string; branch_id: number }
 export type BookingChange = { id: number; starts_at: string; ends_at: string; reason: string; status: string; review_notes: string | null; price: Quote }
 export type BookingDetail = { booking: Booking; events: { from_status: string; to_status: string; created_at: string }[]; balance: { paid: number; held: number }; invoice: string | null; changes: BookingChange[]; business_dates: { starts_at: string; ends_at: string }; transport: TransportDetails }
+type NotificationDetails =
+  | { section: 'booking' | 'sale' | 'support'; id: number; reference?: string; status?: string; pickup_at?: string }
+  | { section: 'maintenance'; id: number; reference: string; kind: MaintenanceKind; stage: 'upcoming' | 'due'; next_service_on: string | null; next_service_mileage: number | null }
+
+export type InboxNotice = { id: string; type: string; data: NotificationDetails; read_at: string | null; created_at: string }

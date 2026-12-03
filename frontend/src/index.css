@@ -274,6 +274,7 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 .workspace-sidebar nav a {display:flex;gap:.6rem;align-items:center;padding:.52rem .55rem;border-radius:6px;font-size:.89rem;font-weight:650}
 .workspace-sidebar nav a.active,.workspace-sidebar nav a:hover {background:var(--shade);color:var(--green)}
 .workspace-sidebar nav svg {flex:none}
+.workspace-unread {margin-inline-start:auto;border-radius:1rem;background:var(--shade);color:var(--green);padding:0 .45rem;font-size:.78rem}
 .workspace-content {min-width:0}
 .workspace-content h1 {font-size:clamp(2rem,4.5vw,3.55rem)}
 .staff-search-toolbar {display:flex;justify-content:flex-end;margin-block-end:.85rem}

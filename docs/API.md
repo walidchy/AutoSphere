@@ -30,7 +30,7 @@ An SPA hosted on the configured first-party origin requests `GET /sanctum/csrf-c
 - Staff transition and transaction actions use `POST /staff/bookings/{id}/transition` and `POST /staff/bookings/{id}/payments`. Transaction writes require a UUID idempotency key.
 - `GET /customer/bookings/{id}/payments` reads scoped payment and refund history. `POST /customer/bookings/{id}/checkout` starts or resumes hosted Checkout for the outstanding rental balance when configured. `/webhooks/stripe` validates the provider’s signing header against the raw request. See [Payments](PAYMENTS.md).
 - `POST /customer/bookings/{id}/checkout/cancel` requests expiry and releases the outstanding checkout only after provider confirmation.
-- Account holders can read or mark their own notifications under `/account/notifications`. Account security uses scoped profile updates, signed verification links, and single-use password recovery.
+- Account holders can read or mark their own notifications under `/account/notifications`. A staff `maintenance_reminder` has `section: maintenance`, vehicle `id` and `reference`, service `kind`, an `upcoming` or `due` stage, and the recorded service targets. The inbox checks the current service schedule, vehicle branch, and staff role for every list and read operation. Account security uses scoped profile updates, signed verification links, and single-use password recovery.
 
 ## Sales and operations
 

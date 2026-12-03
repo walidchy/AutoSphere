@@ -8,13 +8,13 @@ import { useLocale } from './locale'
 import { useShortlist } from './shortlist'
 import { useMeta, useSession } from './api'
 import { Loading } from './ui'
-import { CustomerInbox } from './AccountInbox'
 import { PageState } from './PageState'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { Profile, SupportList, SupportView } from './Support'
 import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
 
 const StaffFinance = lazy(() => import('./StaffFinance'))
+const Inbox = lazy(() => import('./AccountInbox'))
 const VehicleDetail = lazy(() => import('./VehicleDetail').then(module => ({ default: module.VehicleDetail })))
 const StaffAudit = lazy(() => import('./StaffAudit'))
 const StaffTransfers = lazy(() => import('./StaffTransfers'))
@@ -100,7 +100,7 @@ export function App() {
         <Route path="bookings" element={<BookingsList />} /><Route path="bookings/:id" element={<BookingView />} />
         <Route path="sales" element={<CustomerSales />} /><Route path="support" element={<SupportList />} />
         <Route path="support/:id" element={<SupportView />} /><Route path="profile" element={<Profile />} />
-        <Route path="notifications" element={<CustomerInbox />} />
+        <Route path="notifications" element={<Inbox />} />
       </Route>
       <Route path="staff" element={<StaffShell />}><Route index element={<StaffDashboard />} />
         <Route path="fleet" element={<RoleGate access={roles.fleet}><StaffFleet /></RoleGate>} />
@@ -110,6 +110,7 @@ export function App() {
         <Route path="calendar" element={<RoleGate access={roles.calendar}><StaffCalendar /></RoleGate>} />
         <Route path="transfers" element={<RoleGate access={roles.fleet}><StaffTransfers /></RoleGate>} />
         <Route path="maintenance" element={<RoleGate access={roles.fleet}><StaffMaintenance /></RoleGate>} />
+        <Route path="notifications" element={<RoleGate access={roles.fleet}><Inbox staff /></RoleGate>} />
         <Route path="delivery-zones" element={<RoleGate access={roles.owner}><StaffDeliveryZones /></RoleGate>} />
         <Route path="media" element={<RoleGate access={roles.media}><StaffMedia /></RoleGate>} />
         <Route path="sales" element={<RoleGate access={roles.sales}><StaffSales /></RoleGate>} />

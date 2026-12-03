@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { Meta, User } from './types'
+import type { InboxNotice, Meta, Page, User } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -83,6 +83,12 @@ export async function session() {
 }
 
 export const useSession = () => useQuery({ queryKey: ['session'], queryFn: session, staleTime: 45_000, retry: false })
+
+export const useInbox = (page: number, user?: User | null, poll = false) => useQuery({
+  queryKey: ['inbox', user?.id, user?.role, user?.branch_id, page], enabled: !!user,
+  queryFn: () => api<Page<InboxNotice> & { unread: number }>('/account/notifications?page=' + page),
+  staleTime: 30_000, refetchInterval: poll ? 60_000 : false,
+})
 
 export const useMeta = () => useQuery({ queryKey: ['meta'], queryFn: () => api<Meta>('/catalog/meta'), staleTime: 60_000 })
 

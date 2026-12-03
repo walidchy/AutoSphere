@@ -15,7 +15,7 @@ class MaintenanceController extends Controller
     public function index(Request $request)
     {
         $actor = $request->user();
-        Access::roles($actor, ['fleet_manager', 'branch_manager']);
+        Access::roles($actor, MaintenanceOrders::STAFF_ROLES);
         $data = $request->validate([
             'vehicle' => 'sometimes|integer|min:1', 'branch' => 'sometimes|integer|min:1', 'order' => 'sometimes|integer|min:1',
             'status' => ['sometimes', Rule::in(MaintenanceOrders::STATUS)],
@@ -44,7 +44,7 @@ class MaintenanceController extends Controller
     public function vehicles(Request $request)
     {
         $actor = $request->user();
-        Access::roles($actor, ['fleet_manager', 'branch_manager']);
+        Access::roles($actor, MaintenanceOrders::STAFF_ROLES);
         $data = $request->validate(['q' => 'nullable|string|max:80', 'vehicle' => 'sometimes|integer|min:1']);
         $pattern = '%'.addcslashes($data['q'] ?? '', '%_\\').'%';
 
@@ -59,7 +59,7 @@ class MaintenanceController extends Controller
     public function store(Request $request, MaintenanceOrders $orders)
     {
         $actor = $request->user();
-        Access::roles($actor, ['fleet_manager', 'branch_manager']);
+        Access::roles($actor, MaintenanceOrders::STAFF_ROLES);
         $data = $request->validate([
             'vehicle_id' => 'required|integer|min:1', 'kind' => ['required', Rule::in(MaintenanceOrders::KINDS)],
             'title' => 'required|string|max:150', 'provider' => 'nullable|string|max:150',
@@ -72,7 +72,7 @@ class MaintenanceController extends Controller
     public function transition(Request $request, int $order, MaintenanceOrders $orders)
     {
         $actor = $request->user();
-        Access::roles($actor, ['fleet_manager', 'branch_manager']);
+        Access::roles($actor, MaintenanceOrders::STAFF_ROLES);
         $data = $request->validate([
             'status' => 'required|in:in_progress,completed,cancelled',
             'closure_notes' => 'required_if:status,completed,cancelled|nullable|string|max:3000',
