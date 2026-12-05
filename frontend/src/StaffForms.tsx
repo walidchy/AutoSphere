@@ -1,11 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { CarFront, Plus, Search, X } from 'lucide-react'
+import { Dialog } from 'radix-ui'
 import { api, useMeta, useSession } from './api'
 import { BranchServiceFields, branchServiceValues } from './BranchDetails'
 import { useCommerceCopy } from './commerceCopy'
 import { DocumentPanel } from './DocumentPanel'
 import { StaffGallery } from './StaffGallery'
+import { useToast } from './Toast'
 import { useLocale } from './locale'
 import { TransportFields, transportFrom } from './RentalTransport'
 import type { Booking, Branch, Category, Content, Page, Quote, RentalOption, User, Vehicle } from './types'
@@ -18,10 +21,30 @@ const nullable = (form: FormData, name: string) => text(form, name) || null
 const integer = (form: FormData, name: string) => text(form, name) ? Number(text(form, name)) : null
 const minor = (form: FormData, name: string) => text(form, name) ? Math.round(Number(text(form, name)) * 100) : null
 
+function VehicleSheet({ title, description, close, children }: { title: string; description: string; close: () => void; children: ReactNode }) {
+  const trigger = useRef<HTMLElement | null>(null)
+  return <Dialog.Root open onOpenChange={open => { if (!open) close() }}><Dialog.Portal>
+    <Dialog.Overlay className="dialog-overlay edit-overlay" />
+    <Dialog.Content className="vehicle-editor-sheet" onOpenAutoFocus={event => {
+      trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      event.preventDefault()
+      if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+    }} onCloseAutoFocus={event => {
+      if (trigger.current?.isConnected) { event.preventDefault(); trigger.current.focus() }
+    }}>
+      <header className="vehicle-editor-head"><div><Dialog.Title>{title}</Dialog.Title><Dialog.Description>{description}</Dialog.Description></div>
+        <Dialog.Close className="icon-button" aria-label="Close editor"><X size={19} aria-hidden="true" /></Dialog.Close>
+      </header>
+      <div className="vehicle-editor-body">{children}</div>
+    </Dialog.Content>
+  </Dialog.Portal></Dialog.Root>
+}
+
 function VehicleEditor({ vehicle, done }: { vehicle?: Vehicle; done: () => void }) {
   const { data: meta } = useMeta()
   const { data: user } = useSession()
   const client = useQueryClient()
+  const toast = useToast()
   const save = useMutation({
     mutationFn: (form: FormData) => api<Vehicle>('/staff/vehicles' + (vehicle ? '/' + vehicle.id : ''), {
       method: vehicle ? 'PUT' : 'POST', body: {
@@ -33,11 +56,12 @@ function VehicleEditor({ vehicle, done }: { vehicle?: Vehicle; done: () => void 
         published: form.has('published'), featured: form.has('featured'), image: nullable(form, 'image'), description: nullable(form, 'description'),
       },
     }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['staff'] })
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['staff'] })
       void client.invalidateQueries({ queryKey: ['catalog'] })
       void client.invalidateQueries({ queryKey: ['meta'] })
       void client.invalidateQueries({ queryKey: ['vehicle'] })
+      toast(vehicle ? 'Vehicle updated.' : 'Vehicle added to the fleet.')
       done()
     },
   })
@@ -47,27 +71,41 @@ function VehicleEditor({ vehicle, done }: { vehicle?: Vehicle; done: () => void 
     ['brand', 'Brand', vehicle?.brand], ['model', 'Model', vehicle?.model],
     ['transmission', 'Transmission', vehicle?.transmission], ['fuel', 'Fuel', vehicle?.fuel],
   ] as const
-  return <section className="surface"><div className="section-head"><h2>{vehicle ? 'Edit ' + vehicle.reference : 'Add a vehicle'}</h2><button className="text-button" onClick={done}>Close editor</button></div>
+  return <VehicleSheet title={vehicle ? 'Edit ' + vehicle.reference : 'Add a vehicle'}
+    description={vehicle ? vehicle.brand + ' ' + vehicle.model + ' · ' + vehicle.year : 'Create an inventory record and configure its listing.'} close={done}>
     <form className="stack" onSubmit={event => { event.preventDefault(); save.mutate(new FormData(event.currentTarget)) }}>
+      <fieldset className="surface editor-section"><legend>Vehicle identity</legend>
       <div className="form-grid">
-        <Field label="Branch"><Select name="branch_id" defaultValue={vehicle?.branch_id} required><option value="">Select a branch</option>{branches?.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</Select></Field>
-        <Field label="Category"><Select name="category_id" defaultValue={vehicle?.category_id} required><option value="">Select a category</option>{meta?.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</Select></Field>
-        {fields.map(([name, label, value], index) => <Field key={name} label={label}><input name={name} defaultValue={value ?? ''} maxLength={name === 'slug' ? 100 : index < 2 || index > 3 ? 40 : 80} required={index < 4} /></Field>)}
+        <Field label="Branch"><Select aria-label="Branch" name="branch_id" defaultValue={vehicle?.branch_id} required><option value="">Select a branch</option>{branches?.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</Select></Field>
+        <Field label="Category"><Select aria-label="Category" name="category_id" defaultValue={vehicle?.category_id} required><option value="">Select a category</option>{meta?.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</Select></Field>
+        {fields.slice(0, 4).map(([name, label, value], index) => <Field key={name} label={label}><input name={name} defaultValue={value ?? ''} maxLength={name === 'slug' ? 100 : index < 2 ? 40 : 80} required /></Field>)}
         <Field label="Model year"><input name="year" type="number" min="1900" max="2100" defaultValue={vehicle?.year || new Date().getFullYear()} required /></Field>
         <Field label="Condition"><Select name="condition" defaultValue={vehicle?.condition || 'used'}><option value="used">Used</option><option value="new">New</option></Select></Field>
+      </div></fieldset>
+      <fieldset className="surface editor-section"><legend>Specifications</legend><div className="form-grid">
+        {fields.slice(4).map(([name, label, value]) => <Field key={name} label={label}><input name={name} defaultValue={value ?? ''} maxLength={40} /></Field>)}
         <Field label="Mileage (km)"><input name="mileage" type="number" min="0" max="3000000" defaultValue={vehicle?.mileage ?? 0} required /></Field>
         <Field label="Seats"><input name="seats" type="number" min="1" max="100" defaultValue={vehicle?.seats ?? ''} /></Field>
+      </div></fieldset>
+      <fieldset className="surface editor-section"><legend>Rates and deposit</legend><div className="form-grid">
         {([['daily_rate', 'Daily rental'], ['hourly_rate', 'Hourly rental (optional)'], ['weekly_rate', 'Weekly rental'], ['monthly_rate', 'Monthly rental'], ['sale_price', 'Sale price'], ['deposit', 'Refundable deposit']] as const).map(([key, label]) =>
           <Field key={key} label={label + ' (' + (meta?.currency || 'MAD') + ')'}><input type="number" name={key} min={key === 'deposit' ? '0' : '.01'} step=".01" required={key === 'deposit'} defaultValue={vehicle?.[key] == null ? key === 'deposit' ? 0 : '' : Number(vehicle[key]) / 100} /></Field>)}
         <Field label="Preparation buffer (minutes)"><input name="buffer_minutes" type="number" min="0" max="1440" defaultValue={vehicle?.buffer_minutes ?? 0} required /></Field>
-      </div>
-      <Field label="Photo URL"><input name="image" maxLength={300} defaultValue={vehicle?.image ?? ''} /></Field>
-      <Field label="Public description"><textarea name="description" rows={3} maxLength={4000} defaultValue={vehicle?.description ?? ''} /></Field>
-      <label className="check-line"><input type="checkbox" name="published" defaultChecked={vehicle?.published} />Publish listing</label>
-      <label className="check-line"><input type="checkbox" name="featured" defaultChecked={vehicle?.featured} />Feature on homepage</label>
-      <ErrorBox error={save.error} /><button className="button primary" disabled={save.isPending}>Save vehicle</button>
+      </div></fieldset>
+      <fieldset className="surface editor-section"><legend>Public listing</legend>
+        <Field label="Photo URL"><input name="image" maxLength={300} defaultValue={vehicle?.image ?? ''} /></Field>
+        <Field label="Public description"><textarea name="description" rows={3} maxLength={4000} defaultValue={vehicle?.description ?? ''} /></Field>
+        <label className="check-line"><input type="checkbox" name="published" defaultChecked={vehicle?.published} />Publish listing</label>
+        <label className="check-line"><input type="checkbox" name="featured" defaultChecked={vehicle?.featured} />Feature on homepage</label>
+      </fieldset>
+      <div className="editor-save"><ErrorBox error={save.error} /><button className="button primary" disabled={save.isPending}>{save.isPending ? 'Saving vehicle…' : 'Save vehicle'}</button>
+        <button className="button outline" type="button" onClick={done}>Cancel</button></div>
     </form>
-  </section>
+    {vehicle && <div className="surface editor-related">
+      <details><summary>Listing photos</summary><StaffGallery vehicle={vehicle} /></details>
+      <details><summary>Vehicle documents</summary><DocumentPanel subject="vehicles" id={vehicle.id} staff /></details>
+    </div>}
+  </VehicleSheet>
 }
 
 function VehicleOperations({ vehicle, done }: { vehicle: Vehicle; done: () => void }) {
@@ -78,10 +116,14 @@ function VehicleOperations({ vehicle, done }: { vehicle: Vehicle; done: () => vo
     mutationFn: (form: FormData) => api('/staff/vehicles/' + vehicle.id + (action === 'status' ? '/status' : '/blocks'), {
       method: 'POST', body: action === 'status' ? { status: text(form, 'status') } : { ...Object.fromEntries(form), kind: action },
     }),
-    onSuccess: () => { void client.invalidateQueries({ queryKey: ['staff'] }); void client.invalidateQueries({ queryKey: ['catalog'] }); done() },
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['staff'] })
+      void client.invalidateQueries({ queryKey: ['catalog'] })
+      done()
+    },
   })
-  return <section className="surface"><div className="section-head"><h2>{vehicle.brand} {vehicle.model} availability</h2><button className="text-button" onClick={done}>Close editor</button></div>
-    <form className="stack" onSubmit={event => { event.preventDefault(); save.mutate(new FormData(event.currentTarget)) }}>
+  return <VehicleSheet title={vehicle.brand + ' ' + vehicle.model + ' availability'} description={vehicle.reference} close={done}>
+    <form className="surface stack" onSubmit={event => { event.preventDefault(); save.mutate(new FormData(event.currentTarget)) }}>
       <Field label="Action"><Select value={action} onChange={event => setAction(event.target.value)}><option value="maintenance">Schedule maintenance</option><option value="blocked">Block dates</option><option value="status">Change fleet status</option></Select></Field>
       {action === 'status' ? <Field label="Fleet status"><Select name="status"><option value="available">Available</option><option value="cleaning">Cleaning</option><option value="maintenance">Maintenance</option><option value="archived">Archived</option></Select></Field> : <>
         <Field label="Reason"><input name="label" maxLength={150} required /></Field>
@@ -89,7 +131,7 @@ function VehicleOperations({ vehicle, done }: { vehicle: Vehicle; done: () => vo
       </>}
       <ErrorBox error={save.error} /><button className="button primary" disabled={save.isPending}>Save availability</button>
     </form>
-  </section>
+  </VehicleSheet>
 }
 
 export function StaffFleet() {
@@ -98,33 +140,53 @@ export function StaffFleet() {
   const [params, setParams] = useSearchParams()
   const vehicleId = params.get('vehicle')
   const create = params.get('create') === '1'
-  const [current, setPage] = useState(1)
-  const page = vehicleId ? 1 : current
+  const page = vehicleId ? 1 : Number(params.get('page')) || 1
+  const search = params.get('q') || ''
+  const branch = params.get('branch') || ''
   const [editing, setEdit] = useState<Vehicle | null>(null)
   const [operation, setOperation] = useState<Vehicle | null>(null)
   const { data: meta } = useMeta()
-  const fleet = useQuery({ queryKey: ['staff', 'fleet', page, vehicleId], queryFn: () =>
-    api<Page<Vehicle>>('/staff/vehicles?' + new URLSearchParams(vehicleId ? { vehicle: vehicleId } : { page: String(page) })) })
+  const { data: user } = useSession()
+  const fleetParams = vehicleId ? new URLSearchParams({ vehicle: vehicleId }) : new URLSearchParams({ page: String(page) })
+  if (!vehicleId && search) fleetParams.set('q', search)
+  if (!vehicleId && branch) fleetParams.set('branch', branch)
+  const fleet = useQuery({ queryKey: ['staff', 'fleet', fleetParams.toString()], queryFn: () =>
+    api<Page<Vehicle>>('/staff/vehicles?' + fleetParams) })
   const edit = editing && (!vehicleId || String(editing.id) === vehicleId) ? editing : null
   const commitment = operation && (!vehicleId || String(operation.id) === vehicleId) ? operation : null
   return <div className="stack">
     <div className="page-heading section-head"><div><h1>Fleet inventory</h1><p>Manage vehicles, listings, and fleet commitments.</p></div>
-      <button className="button primary" onClick={() => { setEdit(null); setOperation(null); setParams({ create: '1' }) }}>Add vehicle</button></div>
+      <button className="button primary" onClick={() => { setEdit(null); setOperation(null); setParams(previous => { const next = new URLSearchParams(previous); next.set('create', '1'); return next }) }}><Plus size={17} aria-hidden="true" />Add vehicle</button></div>
     {vehicleId && <Link className="text-button" to="/staff/fleet">Show all vehicles</Link>}
-    {create && <VehicleEditor key="new" done={() => setParams({})} />}
+    {create && <VehicleEditor key="new" done={() => setParams(previous => { const next = new URLSearchParams(previous); next.delete('create'); return next }, { replace: true })} />}
     {!create && edit && <VehicleEditor key={edit.id} vehicle={edit} done={() => setEdit(null)} />}
-    {!create && edit && <DocumentPanel key={'documents-' + edit.id} subject="vehicles" id={edit.id} staff />}
-    {!create && edit && <StaffGallery key={'gallery-' + edit.id} vehicle={edit} />}
     {!create && commitment && <VehicleOperations key={commitment.id} vehicle={commitment} done={() => setOperation(null)} />}
+    {!vehicleId && <form className="fleet-list-toolbar" key={search + ':' + branch} onSubmit={event => {
+      event.preventDefault()
+      const fields = new FormData(event.currentTarget)
+      const next = new URLSearchParams()
+      if (text(fields, 'q')) next.set('q', text(fields, 'q'))
+      if (text(fields, 'branch')) next.set('branch', text(fields, 'branch'))
+      setParams(next)
+    }}>
+      <div className="row-actions"><label className="fleet-filter"><Search size={16} aria-hidden="true" /><input aria-label="Search fleet" name="q" defaultValue={search} maxLength={80} placeholder="Model or reference" /></label>
+        {user?.role === 'owner' && <Select aria-label="Filter fleet by branch" name="branch" defaultValue={branch}><option value="">All branches</option>{meta?.branches.map(item => <option key={item.id} value={item.id}>{item.city}</option>)}</Select>}
+        <button className="button outline">Search fleet</button>{(search || branch) && <Link className="text-button" to="/staff/fleet">Clear</Link>}
+      </div>
+      {fleet.data && <small role="status"><strong>{fleet.data.total.toLocaleString(locale)}</strong> vehicles</small>}
+    </form>}
     {fleet.isPending ? <Loading /> : <ErrorBox error={fleet.error} />}
-    {fleet.data && (fleet.data.data.length ? <div className="table-scroll"><table><thead><tr><th>Vehicle</th><th>Branch</th><th>Status</th><th>Rental</th><th>Actions</th></tr></thead>
-      <tbody>{fleet.data.data.map(vehicle => <tr key={vehicle.id}><td><strong>{vehicle.brand} {vehicle.model}</strong><small className="table-sub">{vehicle.reference} · {vehicle.published ? 'Published' : 'Private'}</small></td>
-        <td>{meta?.branches.find(branch => branch.id === vehicle.branch_id)?.city || vehicle.branch_id}</td><td><Status value={vehicle.status} /></td>
-        <td>{vehicle.daily_rate ? money(vehicle.daily_rate, meta?.currency) + ' / day' : '—'}</td><td><div className="row-actions">
-          <button className="text-button" onClick={() => { if (create) setParams({}); setEdit(vehicle); setOperation(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Edit</button>
-          <button className="text-button" onClick={() => { if (create) setParams({}); setOperation(vehicle); setEdit(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Availability</button>
+    {fleet.data && (fleet.data.data.length ? <div className="table-scroll" tabIndex={0} role="region" aria-label="Fleet inventory"><table className="fleet-table"><thead><tr><th scope="col">Vehicle</th><th scope="col">Branch</th><th scope="col">Status</th><th scope="col">Rental</th><th scope="col">Actions</th></tr></thead>
+      <tbody>{fleet.data.data.map(vehicle => <tr key={vehicle.id}><td><div className="fleet-vehicle">
+        {vehicle.image ? <img className="fleet-photo" src={vehicle.image} alt="" width={70} height={52} loading="lazy" /> : <span className="fleet-photo fleet-photo-placeholder"><CarFront size={21} aria-hidden="true" /></span>}
+        <div><strong>{vehicle.brand} {vehicle.model}</strong><small className="table-sub"><bdi>{vehicle.reference}</bdi> · {vehicle.year} · {vehicle.published ? 'Published' : 'Private'}</small></div>
+        </div></td>
+        <td data-label="Branch">{meta?.branches.find(branch => branch.id === vehicle.branch_id)?.city || vehicle.branch_id}</td><td data-label="Status"><Status value={vehicle.status} /></td>
+        <td data-label="Rental">{vehicle.daily_rate ? money(vehicle.daily_rate, meta?.currency) + ' / day' : '—'}</td><td><div className="row-actions fleet-row-actions">
+          <button className="text-button" onClick={() => { setEdit(vehicle); setOperation(null) }}>Edit</button>
+          <button className="text-button" onClick={() => { setOperation(vehicle); setEdit(null) }}>Availability</button>
           <Link className="text-button" to={'/staff/maintenance?vehicle=' + vehicle.id}>{maintenance}</Link></div></td></tr>)}</tbody></table></div> : <div className="empty">No vehicles in this view.</div>)}
-    {fleet.data && <Paging current={page} last={fleet.data.last_page} go={setPage} />}
+    {fleet.data && <Paging current={page} last={fleet.data.last_page} go={nextPage => setParams(previous => { const next = new URLSearchParams(previous); next.set('page', String(nextPage)); return next })} />}
   </div>
 }
 

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowRightLeft, BadgePercent, Bell, CalendarDays, CarFront, ChartColumn, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Truck, Users, Wrench } from 'lucide-react'
+import { Activity, ArrowRightLeft, BadgePercent, Bell, CalendarDays, CarFront, ChartColumn, ChevronDown, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Truck, Users, Wrench } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { roles, SignOut } from './Account'
 import { api, useInbox, useMeta, useSession } from './api'
@@ -30,10 +30,24 @@ const navigation = [
   ['Audit log', '/staff/audit', ShieldCheck, roles.owner],
 ] as const
 
+const navigationSections = [
+  ['/staff', '/staff/fleet', '/staff/bookings', '/staff/calendar', '/staff/transfers', '/staff/maintenance', '/staff/delivery-zones'],
+  ['/staff/sales', '/staff/customers', '/staff/support', '/staff/notifications'],
+  ['/staff/site', '/staff/content', '/staff/reviews', '/staff/media'],
+  ['/staff/finance', '/staff/expenses', '/staff/promotions', '/staff/settings', '/staff/audit'],
+]
+const workspaceCopy = {
+  en: { sections: ['Fleet and reservations', 'Customers and sales', 'Marketplace', 'Administration'], workspace: 'Business workspace', menu: 'Workspace menu' },
+  fr: { sections: ['Flotte et réservations', 'Clients et ventes', 'Site marchand', 'Administration'], workspace: 'Espace professionnel', menu: 'Menu professionnel' },
+  ar: { sections: ['الأسطول والحجوزات', 'العملاء والمبيعات', 'السوق', 'الإدارة'], workspace: 'مساحة العمل', menu: 'قائمة مساحة العمل' },
+}
+
 export function StaffShell() {
   const { data: user, isPending, error, refetch } = useSession()
   const location = useLocation()
   const { locale } = useLocale()
+  const [mobileMenu, setMobileMenu] = useState(false)
+  const chrome = workspaceCopy[locale]
   const { data: inbox } = useInbox(1, user && roles.fleet.includes(user.role) ? user : null, true)
   if (isPending) return <main className="wrap page-standard"><Loading /></main>
   if (error) return <PageState error={error} retry={() => { void refetch() }} />
@@ -50,15 +64,28 @@ export function StaffShell() {
     path,
     icon,
   }))
+  const current = links.find(item => item.path === location.pathname) ||
+    links.find(item => item.path !== '/staff' && location.pathname.startsWith(item.path + '/'))
   return <main className="workspace staff-workspace wrap">
-    <aside className="workspace-sidebar"><div className="workspace-title"><strong>Operations</strong><small>{nice(user.role)}</small></div>
-      <nav aria-label="Business navigation">{links.map(({ label, path, icon: Icon }) =>
-        <NavLink end={path === '/staff'} to={path} key={path}><Icon size={18} />{label}
-          {path === '/staff/notifications' && !!inbox?.unread && <bdi className="workspace-unread">{inbox.unread.toLocaleString(locale)}</bdi>}
-        </NavLink>)}</nav><SignOut />
+    <aside className="workspace-sidebar"><div className="workspace-title"><strong>{chrome.workspace}</strong><small>{user.name} · {nice(user.role)}</small></div>
+      <button type="button" className="button outline workspace-menu-toggle" aria-controls="business-navigation" aria-expanded={mobileMenu}
+        onClick={() => setMobileMenu(!mobileMenu)}>{chrome.menu}<ChevronDown size={16} aria-hidden="true" /></button>
+      <nav id="business-navigation" className={mobileMenu ? 'open' : undefined} aria-label="Business navigation">
+        {navigationSections.map((section, index) => {
+          const group = links.filter(item => section.includes(item.path))
+          return group.length ? <div className="workspace-nav-group" key={index}>
+            <p className="workspace-nav-title">{chrome.sections[index]}</p>
+            {group.map(({ label, path, icon: Icon }) =>
+              <NavLink end={path === '/staff'} to={path} key={path} onClick={() => setMobileMenu(false)}><Icon size={17} aria-hidden="true" />{label}
+                {path === '/staff/notifications' && !!inbox?.unread && <bdi className="workspace-unread">{inbox.unread.toLocaleString(locale)}</bdi>}
+              </NavLink>)}
+          </div> : null
+        })}
+      </nav><SignOut />
     </aside>
     <div className="workspace-content">
-      <div className="staff-search-toolbar"><StaffSearch key={user.id} pages={links} fleet={roles.fleet.includes(user.role)} rental={roles.rental.includes(user.role)} /></div>
+      <div className="staff-search-toolbar"><div className="staff-shell-context"><LayoutDashboard size={16} aria-hidden="true" /><strong>{current?.label || chrome.workspace}</strong></div>
+        <StaffSearch key={user.id} pages={links} fleet={roles.fleet.includes(user.role)} rental={roles.rental.includes(user.role)} /></div>
       <Outlet />
     </div>
   </main>
@@ -91,6 +118,8 @@ const dashboardCopy = {
 }
 
 const snapshotMetrics = ['fleet', 'available', 'rented', 'maintenance', 'pending', 'overdue', 'for_sale', 'sold'] as const
+const metricIcons = { fleet: CarFront, available: ShieldCheck, rented: CalendarDays, maintenance: Wrench,
+  pending: ClipboardList, overdue: Bell, for_sale: BadgePercent, sold: Receipt }
 const scheduleMetrics = ['pickups', 'returns'] as const
 type Dashboard = { metrics: Record<(typeof snapshotMetrics | typeof scheduleMetrics)[number], number>; activity: { action: string; subject: string; subject_id: string; created_at: string }[] }
 const emptyDashboardFilters = { branch: '', category: '', from: '', to: '' }
@@ -108,8 +137,9 @@ export function StaffDashboard() {
   const metrics = dashboard.data?.metrics
   const maximum = Math.max(metrics?.pickups ?? 0, metrics?.returns ?? 0, 1)
   return <>
-    <div className="page-heading"><h1>{copy.title}</h1><p>{copy.introduction}</p></div>
-    <form className="inline-form" onSubmit={event => { event.preventDefault(); setFilters(draft) }}>
+    <div className="page-heading staff-hero">{meta?.business_date && <p className="eyebrow"><CalendarDays size={16} aria-hidden="true" />{new Date(meta.business_date + 'T12:00:00Z').toLocaleDateString(locale, { dateStyle: 'long', timeZone: 'UTC' })}</p>}
+      <h1>{copy.title}</h1><p>{copy.introduction}</p></div>
+    <form className="inline-form staff-dashboard-filters" onSubmit={event => { event.preventDefault(); setFilters(draft) }}>
       {user?.role === 'owner' && <Field label={copy.branch}><Select value={draft.branch} onChange={event => setDraft({ ...draft, branch: event.target.value })}>
         <option value="">{copy.allBranches}</option>{meta?.branches.map(item => <option value={item.id} key={item.id}>{item.city}</option>)}
       </Select></Field>}
@@ -128,10 +158,11 @@ export function StaffDashboard() {
     </div>}
     {dashboard.isError && <PageState workspace error={dashboard.error} retry={() => { void dashboard.refetch() }} />}
     {dashboard.data && metrics && <div className="stack">
-      <section aria-label={copy.now}><h2>{copy.now}</h2><div className="metric-grid">{snapshotMetrics.map(key => <div className="metric" key={key}>
-        <span>{copy[key]}</span><strong>{metrics[key].toLocaleString(locale)}</strong>
-      </div>)}</div></section>
-      <section className="surface">
+      <section className="stack staff-overview-group" aria-label={copy.now}><h2>{copy.now}</h2><div className="metric-grid staff-metrics">{snapshotMetrics.map(key => {
+        const Icon = metricIcons[key]
+        return <div className="metric" key={key}><span><Icon size={16} aria-hidden="true" />{copy[key]}</span><strong>{metrics[key].toLocaleString(locale)}</strong></div>
+      })}</div></section>
+      <div className="staff-dashboard-main"><section className="surface">
         <h2>{filters.from ? copy.selected : copy.upcoming}</h2>
         <ul className="dashboard-schedule">{scheduleMetrics.map(key => <li key={key}>
           <span>{copy[key]}</span><strong>{metrics[key].toLocaleString(locale)}</strong>
@@ -144,7 +175,7 @@ export function StaffDashboard() {
       </section>
       <section className="surface"><h2>{copy.activity}</h2>{dashboard.data.activity.length ? <div className="account-entries">
         {dashboard.data.activity.map((entry, index) => <article key={index}><div><strong>{nice(entry.action.replace('.', ' '))}</strong><small>{nice(entry.subject)} · {entry.subject_id}</small></div><small>{dateLabel(entry.created_at, meta?.timezone)}</small></article>)}
-      </div> : <p>{copy.empty}</p>}</section>
+      </div> : <p>{copy.empty}</p>}</section></div>
     </div>}
   </>
 }

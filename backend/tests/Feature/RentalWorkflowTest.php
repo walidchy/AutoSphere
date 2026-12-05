@@ -161,6 +161,14 @@ class RentalWorkflowTest extends TestCase
         $this->assertContains('employees', array_column($all, 'kind'));
         $this->getJson('/api/v1/staff/search?q=%25%25')->assertExactJson([]);
         $this->getJson('/api/v1/staff/search?q=x')->assertUnprocessable();
+
+        $inventory = '/api/v1/staff/vehicles?q=Searchable';
+        $this->actingAs($this->customer)->getJson($inventory)->assertForbidden();
+        $this->actingAs($manager)->getJson($inventory)->assertOk()
+            ->assertJsonPath('data.0.reference', 'Searchable-Vehicle')->assertJsonPath('total', 1);
+        $this->getJson($inventory.'&branch='.$destination)->assertOk()->assertJsonPath('total', 0);
+        $this->actingAs($this->owner)->getJson($inventory.'&branch='.$origin)->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/staff/vehicles?q=%25%25')->assertOk()->assertJsonPath('total', 0);
     }
 
     public function test_branch_transfer_blocks_incompatible_rentals_and_requires_destination_check_in(): void

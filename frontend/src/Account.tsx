@@ -72,7 +72,7 @@ export function AccountShell() {
   if (!user) return <Navigate to={'/sign-in?next=' + encodeURIComponent(location.pathname)} replace />
   if (user.role !== 'customer') return <Navigate to="/staff" replace />
   const names = { en: ['My account', 'Overview', 'Reservations', 'Purchase inquiries', 'Notifications', 'Profile'], fr: ['Mon compte', 'Aperçu', 'Réservations', 'Demandes d’achat', 'Notifications', 'Profil'], ar: ['حسابي', 'نظرة عامة', 'الحجوزات', 'طلبات الشراء', 'الإشعارات', 'الملف الشخصي'] }[locale]
-  return <main className="workspace wrap">
+  return <main className="workspace customer-workspace wrap">
     <aside className="workspace-sidebar"><div className="workspace-title"><strong>{names[0]}</strong><small>{user.name}</small></div>
       <nav aria-label="My account">
         <NavLink to="/account" end><LayoutDashboard size={18} />{names[1]}</NavLink>
@@ -90,13 +90,24 @@ export function AccountShell() {
 
 export function AccountHome() {
   const { data: user } = useSession()
+  const { locale } = useLocale()
+  const copy = {
+    en: { portal: 'Customer portal', greeting: 'Hello', intro: 'Review your AutoSphere reservations and purchase inquiries.', reservations: 'Manage reservations', sales: 'Track purchases', support: 'Get help', recent: 'Recent reservations', empty: 'You haven’t requested a rental yet.', fleet: 'Browse the fleet' },
+    fr: { portal: 'Espace client', greeting: 'Bonjour', intro: 'Consultez vos réservations et demandes d’achat AutoSphere.', reservations: 'Gérer mes réservations', sales: 'Suivre mes achats', support: 'Obtenir de l’aide', recent: 'Réservations récentes', empty: 'Vous n’avez encore fait aucune demande de location.', fleet: 'Explorer la flotte' },
+    ar: { portal: 'بوابة العملاء', greeting: 'مرحباً', intro: 'تابع حجوزاتك وطلبات الشراء عبر أوتوسفير.', reservations: 'إدارة الحجوزات', sales: 'متابعة المشتريات', support: 'طلب المساعدة', recent: 'الحجوزات الأخيرة', empty: 'لم تطلب استئجار مركبة بعد.', fleet: 'تصفح الأسطول' },
+  }[locale]
   const bookings = useQuery({ queryKey: ['customer', 'bookings', 'overview'], queryFn: () => api<Page<Booking>>('/customer/bookings') })
-  return <><div className="page-heading"><p className="eyebrow"><span /> CUSTOMER PORTAL</p><h1>Hello, {user?.name.split(' ')[0]}.</h1><p>Review your AutoSphere reservations and purchase inquiries.</p></div>
-    <section className="surface"><h2>Recent reservations</h2><ErrorBox error={bookings.error} />
+  return <><div className="page-heading account-welcome"><p className="eyebrow">{copy.portal}</p><h1>{copy.greeting}, {user?.name.split(' ')[0]}.</h1><p>{copy.intro}</p></div>
+    <div className="account-quick-links">
+      <Link to="/account/bookings"><CalendarDays size={20} aria-hidden="true" />{copy.reservations}</Link>
+      <Link to="/account/sales"><CarFront size={20} aria-hidden="true" />{copy.sales}</Link>
+      <Link to="/account/support"><Headphones size={20} aria-hidden="true" />{copy.support}</Link>
+    </div>
+    <section className="surface"><h2>{copy.recent}</h2><ErrorBox error={bookings.error} />
       {bookings.isPending ? <Loading /> : bookings.data?.data.length ? <div className="account-entries">
         {bookings.data.data.slice(0, 5).map(booking => <Link key={booking.id} to={'/account/bookings/' + booking.id}><div><strong>{booking.vehicle.brand} {booking.vehicle.model}</strong><small>{booking.reference}</small></div><Status value={booking.status} /></Link>)}
-      </div> : <p>You haven’t requested a rental yet.</p>}
-      <Link className="button outline" to="/rent">Browse the fleet</Link>
+      </div> : <p>{copy.empty}</p>}
+      <Link className="button outline" to="/rent">{copy.fleet}</Link>
     </section>
   </>
 }

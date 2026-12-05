@@ -24,7 +24,7 @@ AutoSphere is available as a local portfolio demo with **54 sample vehicles acro
 | --- | --- |
 | ![AutoSphere rental catalog and search filters](docs/screenshots/rental-marketplace.png) | ![AutoSphere staff dashboard with fleet and reservation metrics](docs/screenshots/operations-dashboard.png) |
 
-[Mobile booking](docs/screenshots/mobile-booking.png) · [Fleet calendar](docs/screenshots/availability-calendar.png) · [Financial dashboard](docs/screenshots/financial-dashboard.png) · [Screenshot gallery](docs/screenshots/)
+[Rental quote](docs/screenshots/booking-review.png) · [Customer portal](docs/screenshots/customer-overview.png) · [Fleet inventory](docs/screenshots/fleet-inventory.png) · [Vehicle editor](docs/screenshots/vehicle-editor.png) · [Mobile booking](docs/screenshots/mobile-booking.png) · [Screenshot gallery](docs/screenshots/)
 
 ## Quick start
 

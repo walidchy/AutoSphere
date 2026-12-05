@@ -62,7 +62,13 @@ function BookingForm({ vehicle, options, meta }: { vehicle: Vehicle; options: Re
     {!input.class_category_id && <div className="reservation-price"><strong>{money(vehicle.daily_rate || 0, meta?.currency, locale)}</strong><span> / {label('day')}</span></div>}
     {!input.class_category_id && !!vehicle.hourly_rate && <p className="muted">{money(vehicle.hourly_rate, meta?.currency, locale)} / {label('hour')}</p>}
     <h2>{label(step === 1 ? 'rentalPlan' : step === 2 ? 'rentalReview' : 'rentalReceived')}</h2>
-    {step < 3 && <p className="muted">{label('rentalStep')} {step} / 2 · {branch?.name || t.pickup}</p>}
+    {step < 3 && <>
+      <ol className="reservation-progress" aria-label={label('rentalStep')}>
+        {({ en: ['Rental details', 'Review quote'], fr: ['Détails de la location', 'Vérifier le devis'], ar: ['تفاصيل التأجير', 'مراجعة العرض'] }[locale])
+          .map((name, index) => <li key={name} aria-current={step === index + 1 ? 'step' : undefined}>{name}</li>)}
+      </ol>
+      <p className="muted">{branch?.name || t.pickup}</p>
+    </>}
     {step === 1 && <form className="stack reservation-stage" onSubmit={event => {
       event.preventDefault()
       estimate.mutate({ ...input, ...transportFrom(new FormData(event.currentTarget)) })
@@ -159,7 +165,7 @@ export function VehicleDetail() {
     next.set('mode', value)
     setParams(next)
   }
-  return <main className="wrap page-standard">
+  return <main className="wrap page-standard listing-page">
     <div className="page-heading">
       <p className="eyebrow"><span />{meta?.categories.find(item => item.id === vehicle.category_id)?.name || 'AUTOSPHERE FLEET'}</p>
       <h1>{vehicle.brand} {vehicle.model}</h1><p className="detail-meta"><MapPin size={17} />{branch?.name || 'Agency pickup'} <span>·</span> {vehicle.year} <span>·</span> {vehicle.reference}</p>
