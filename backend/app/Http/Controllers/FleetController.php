@@ -20,8 +20,24 @@ class FleetController extends Controller
     {
         $actor = $request->user();
         Access::roles($actor, ['fleet_manager', 'branch_manager']);
-        $id = $request->validate(['vehicle' => 'sometimes|integer|min:1'])['vehicle'] ?? null;
-        return Access::scope(Vehicle::query(), $actor)->when($id, fn ($query) => $query->whereKey($id))->orderBy('id')->paginate(30);
+        $filters = $request->validate([
+            'vehicle' => 'sometimes|integer|min:1',
+            'q' => 'nullable|string|max:80',
+            'branch' => 'nullable|integer|min:1',
+        ]);
+        $search = trim($filters['q'] ?? '');
+
+        return Access::scope(Vehicle::query(), $actor)
+            ->when($filters['vehicle'] ?? null, fn ($query, $id) => $query->whereKey($id))
+            ->when($filters['branch'] ?? null, fn ($query, $branch) => $query->where('branch_id', $branch))
+            ->when($search !== '', function ($query) use ($search) {
+                $pattern = '%'.addcslashes($search, '\\%_').'%';
+                $query->where(fn ($match) => $match
+                    ->whereLike('reference', $pattern)
+                    ->orWhereLike(DB::raw("concat_ws(' ', brand, model)"), $pattern));
+            })
+            ->orderBy('id')
+            ->paginate(30);
     }
 
     public function save(Request $request, ?Vehicle $vehicle = null)

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { Bike, CalendarDays, Car, CarFront, Fuel, Gauge, GitCompareArrows, Grid2X2, Headphones, Heart, List, MapPin, Search, ShieldCheck, SlidersHorizontal, Users, X, Zap } from 'lucide-react'
+import { Bike, CalendarDays, Car, CarFront, ClipboardCheck, Fuel, Gauge, GitCompareArrows, Grid2X2, Headphones, Heart, KeyRound, List, MapPin, Search, ShieldCheck, SlidersHorizontal, Users, X, Zap } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useMeta } from './api'
 import { PublishedReviews, useFaqs } from './Content'
@@ -133,6 +133,31 @@ function AgencyMap({ meta }: { meta?: Meta }) {
   </div>
 }
 
+const homeJourney = {
+  en: {
+    location: 'Vehicle rental and sales across Morocco', photography: 'Illustrative photography', discover: 'View cars for sale',
+    title: 'How to reserve your vehicle', guide: 'Read the rental guides',
+    steps: [['Choose your dates', 'Check vehicles for your pickup and return locations.'],
+      ['Review your quote', 'See rental charges, selected extras, and the refundable deposit before you request.'],
+      ['Follow your reservation', 'Your branch reviews the request. Your account shows its status and pickup details.']],
+  },
+  fr: {
+    location: 'Location et vente de véhicules au Maroc', photography: 'Photo illustrative', discover: 'Voir les véhicules à vendre',
+    title: 'Comment réserver votre véhicule', guide: 'Lire les guides de location',
+    steps: [['Choisissez vos dates', 'Consultez les véhicules selon vos agences de départ et de retour.'],
+      ['Vérifiez votre devis', 'Consultez le prix, les options et le dépôt remboursable avant votre demande.'],
+      ['Suivez votre réservation', 'Votre agence examine la demande. Retrouvez son statut et les détails dans votre compte.']],
+  },
+  ar: {
+    location: 'تأجير وبيع المركبات في المغرب', photography: 'صورة توضيحية', discover: 'عرض المركبات للبيع',
+    title: 'كيفية حجز مركبتك', guide: 'اقرأ أدلة التأجير',
+    steps: [['اختر مواعيدك', 'تحقق من المركبات حسب فرعي الاستلام والإرجاع.'],
+      ['راجع عرض السعر', 'اطّلع على تكلفة التأجير والإضافات والوديعة القابلة للاسترداد قبل الطلب.'],
+      ['تابع حجزك', 'يراجع فرعك الطلب. يمكنك متابعة حالة الحجز وتفاصيل الاستلام من حسابك.']],
+  },
+} as const
+const journeyIcons = [CalendarDays, ClipboardCheck, KeyRound]
+
 export function Home() {
   const { locale, t } = useLocale()
   const label = useCommerceCopy()
@@ -146,21 +171,23 @@ export function Home() {
   })
   const content = meta?.homepage
   const title = (locale === 'en' && content?.title) || t.headline
+  const journey = homeJourney[locale]
   const newsletter = useMutation({ mutationFn: (email: string) => api('/newsletter', { method: 'POST', body: { email } }) })
   const questions = faqs.data?.length ? faqs.data.map(item => [item.content.title, item.content.body]) :
     [['When is my rental confirmed?', 'After you submit a request, your branch reviews it. Follow the status and pickup information in your account.'],
       ['How do security deposits work?', 'Your quote shows the refundable security deposit separately from rental charges. The branch records its collection and release.'],
       ['Can I try a vehicle before buying?', 'Choose a vehicle for sale and submit a test drive request. Your branch can schedule an appointment and update your account.']]
-  return <>
+  return <div className="marketplace-home">
     <section className="hero">
       <div className="wrap hero-inner">
         <div className="hero-content">
-          <p className="eyebrow"><span /> VEHICLE RENTAL &amp; SALES IN MOROCCO</p>
+          <p className="eyebrow">{journey.location}</p>
           <h1>{title === 'The road is yours.' ? <>The road<br />is <em>yours.</em></> : title}</h1>
           <p className="hero-subtitle">{(locale === 'en' && content?.subtitle) || t.subtitle}</p>
-          <Link to="/rent" className="button primary"><CarFront size={19} />{t.fleet}</Link>
+          <div className="hero-actions"><Link to="/rent" className="button primary"><CarFront size={19} />{t.fleet}</Link>
+            <Link to="/buy" className="button hero-secondary">{journey.discover}</Link></div>
         </div>
-        <div className="hero-caption">Porsche 718 Spyder <span /> Illustrative photography</div>
+        <div className="hero-caption"><span /> <bdi>Porsche 718 Spyder</bdi> · {journey.photography}</div>
         <SearchPanel meta={meta} />
       </div>
     </section>
@@ -172,7 +199,7 @@ export function Home() {
         <div><Headphones /><span><strong>Booking support</strong><small>Get help from your account</small></span></div>
       </div>
     </div>
-    <section className="wrap home-section">
+    <section className="wrap home-section home-collection">
       <div className="section-head">
         <div><p className="eyebrow"><span />{t.featured}</p><h2>{content?.collection_heading || 'Find your next drive.'}</h2></div>
         <div className="segmented"><button className={mode === 'rent' ? 'selected' : ''} aria-pressed={mode === 'rent'} onClick={() => setMode('rent')}>{t.rent}</button><button className={mode === 'buy' ? 'selected' : ''} aria-pressed={mode === 'buy'} onClick={() => setMode('buy')}>{t.buy}</button></div>
@@ -181,6 +208,15 @@ export function Home() {
         featured.data.data.length ? <div className="vehicle-grid">{featured.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} />)}</div> :
           <div className="empty">The featured collection is being updated.</div>}
       <div className="section-actions"><Link className="button outline" to={'/' + mode}>View {mode === 'rent' ? 'all rentals' : 'vehicles for sale'}</Link>{meta?.demo && <small>{t.demo} · Vehicle photos are illustrative.</small>}</div>
+    </section>
+    <section className="home-journey">
+      <div className="wrap home-section">
+        <div className="section-head"><h2>{journey.title}</h2><Link className="button outline" to="/guides">{journey.guide}</Link></div>
+        <ol>{journey.steps.map(([heading, description], index) => {
+          const Icon = journeyIcons[index]
+          return <li key={heading}><span className="journey-icon"><Icon size={24} aria-hidden="true" /></span><div><h3>{heading}</h3><p>{description}</p></div></li>
+        })}</ol>
+      </div>
     </section>
     {meta && <section className="category-band">
       <div className="wrap home-section"><div className="section-head"><div><p className="eyebrow"><span />BROWSE BY CATEGORY</p><h2>Every kind of journey.</h2></div><Link className="button outline" to="/rent">View all categories</Link></div>
@@ -216,7 +252,7 @@ export function Home() {
         {newsletter.isSuccess && <p role="status">You’re subscribed.</p>}<ErrorBox error={newsletter.error} />
       </div>
     </section>
-  </>
+  </div>
 }
 
 const accepted = ['q', 'branch', 'return_branch', 'brand', 'category', 'fuel', 'transmission', 'condition', 'sort', 'page', 'starts_at', 'ends_at', 'min_price', 'max_price', 'seats', 'year', 'max_mileage']
@@ -253,10 +289,13 @@ export function Catalog({ mode }: { mode: Mode }) {
   const itinerary = new URLSearchParams([...params].filter(([key]) => ['starts_at', 'ends_at', 'return_branch'].includes(key)))
   const cycle = !!category && /bicycl|bike|scooter/.test(category.slug)
   return <main className="wrap catalog">
-    <div className="page-heading"><p className="eyebrow"><span />{t.featured}</p><h1>{label(mode === 'rent' ? 'rentalHeading' : 'saleHeading')}</h1>
+    <div className={'page-heading catalog-heading catalog-' + mode}><div><p className="eyebrow">{t.featured}</p><h1>{label(mode === 'rent' ? 'rentalHeading' : 'saleHeading')}</h1>
       <p>{label(mode === 'rent' ? 'rentalIntro' : 'saleIntro')}</p></div>
+      <nav className="catalog-modes" aria-label={t.category}><Link aria-current={mode === 'rent' ? 'page' : undefined} to="/rent">{t.rent}</Link>
+        <Link aria-current={mode === 'buy' ? 'page' : undefined} to="/buy">{t.buy}</Link></nav>
+    </div>
     <div className="catalog-layout">
-      <aside className={'filter-panel ' + (filtersOpen ? 'filters-open' : '')}>
+      <aside id="catalog-filters" className={'filter-panel ' + (filtersOpen ? 'filters-open' : '')}>
         <div className="filter-heading"><h2>{label('filters')}</h2><div><button className="text-button" onClick={() => setParams({})}>{label('clear')}</button><button className="icon-button close-filters" aria-label="Close filters" onClick={() => setFiltersOpen(false)}><X size={17} /></button></div></div>
         <form key={params.toString()} className="stack" onSubmit={apply}>
           <Field label={t.search}><input name="q" defaultValue={params.get('q') || ''} maxLength={80} placeholder={label('findModel')} /></Field>
@@ -276,7 +315,7 @@ export function Catalog({ mode }: { mode: Mode }) {
       </aside>
       <section aria-label="Vehicle results">
         <div className="result-toolbar">
-          <button className="button outline mobile-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} />{label('filters')}</button>
+          <button className="button outline mobile-filters" aria-controls="catalog-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} />{label('filters')}</button>
           <span aria-live="polite">{results.data ? results.data.total + ' vehicles' : 'Fleet results'}</span>
           <div className="toolbar-controls">
             <Select aria-label={label('sort')} value={params.get('sort') || 'recommended'} onChange={event => update('sort', event.target.value)}>

@@ -7,6 +7,7 @@ import { LocaleProvider } from './locale'
 import { ShortlistProvider } from './shortlist'
 import { ToastProvider } from './Toast'
 import './index.css'
+import './experience.css'
 
 const query = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
 createRoot(document.getElementById('root')!).render(
