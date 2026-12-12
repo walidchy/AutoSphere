@@ -70,7 +70,7 @@ test('public catalog, shortlist, Arabic direction, and responsive navigation', a
   expect(errors).toEqual([])
 })
 
-test('mobile rental filters retain a shared branch and validate dates before searching', async ({ page }) => {
+test('mobile rental filters retain shared constraints and validate dates before searching', async ({ page }) => {
   const response = await page.request.get('/api/v1/catalog/meta')
   const { branches, business_date: businessDate } = await response.json()
   const branch = branches[0]
@@ -82,7 +82,8 @@ test('mobile rental filters retain a shared branch and validate dates before sea
   })
 
   await page.setViewportSize({ width: 320, height: 820 })
-  await page.goto('/rent?branch=' + branch.id)
+  const shared = { branch: String(branch.id), seats: '4', year: '2024', min_price: '100', max_mileage: '25000', sort: 'price_asc' }
+  await page.goto('/rent?' + new URLSearchParams({ ...shared, page: '2' }))
   const toggle = page.getByRole('button', { name: 'Filters', exact: true })
   await toggle.click()
   const search = page.getByRole('textbox', { name: 'Find a vehicle' })
@@ -105,11 +106,17 @@ test('mobile rental filters retain a shared branch and validate dates before sea
   await end.fill(day + 'T11:00')
   const results = page.waitForResponse(result => result.url().includes('/api/v1/catalog?') && result.url().includes('ends_at='))
   await page.getByRole('button', { name: 'Apply filters' }).click()
-  expect((await results).status()).toBe(200)
-  await expect(page).toHaveURL(/branch=.*&starts_at=.*&ends_at=/)
+  const updatedCatalog = await results
+  expect(updatedCatalog.status()).toBe(200)
+  const expectedFilters = { ...shared, starts_at: day + 'T10:00', ends_at: day + 'T11:00' }
+  expect(Object.fromEntries(new URL(updatedCatalog.url()).searchParams)).toEqual({ ...expectedFilters, mode: 'rent' })
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(expectedFilters)
   await expect(toggle).toBeFocused()
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await toggle.click()
+  await page.locator('#catalog-filters').getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page).toHaveURL(/\/rent$/)
 })
 
 test('localized missing pages and a vehicle outage can be recovered', async ({ page }) => {

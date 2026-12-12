@@ -18,6 +18,8 @@
 
 AutoSphere is available as a local portfolio demo with **54 sample vehicles across three fictional branches**. The interface includes English, French, and Arabic flows with Arabic RTL layouts. The [implementation report](docs/FINAL_REPORT.md) tracks coverage and remaining production work.
 
+Rental and sales results can be shared by URL. Applying filters keeps any linked year, seat count, minimum price, and mileage limit. **Clear filters** resets the search.
+
 ## Screenshots
 
 | Rental marketplace | Operations dashboard |
