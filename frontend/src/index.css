@@ -167,6 +167,7 @@ select:disabled {opacity:.76}
 .filter-heading h2,.surface h2,.reservation-panel h2 {font-size:clamp(1.22rem,2vw,1.55rem)}
 .close-filters,.mobile-filters {display:none}
 .result-toolbar {margin-bottom:.85rem;color:var(--muted);font-size:.9rem}
+.catalog-results {position:relative}
 .catalog-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
 .list-layout {grid-template-columns:1fr}
 .list-layout .vehicle-card {display:grid;grid-template-columns:minmax(140px,34%) 1fr}
@@ -350,8 +351,8 @@ td a {color:var(--green);font-weight:750;text-decoration:underline;text-underlin
 @media (max-width:1080px) {
   .desktop-nav {display:none}
   .menu-button {display:inline-flex}
-  .mobile-nav {display:grid;gap:0;padding-bottom:.75rem}
-  .mobile-nav a {padding:.52rem 0;border-top:1px solid #36463a}
+  .mobile-nav:not([hidden]) {display:grid;gap:0;max-height:calc(100dvh - 74px);overflow:auto;padding-bottom:.75rem}
+  .mobile-nav a {display:flex;align-items:center;min-height:44px;padding:.52rem 0;border-top:1px solid #36463a}
 }
 @media (max-width:960px) {
   .vehicle-grid {gap:10px}
