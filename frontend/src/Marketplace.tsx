@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Bike, CalendarDays, Car, CarFront, ClipboardCheck, Fuel, Gauge, GitCompareArrows, Grid2X2, Headphones, Heart, KeyRound, List, MapPin, Search, ShieldCheck, SlidersHorizontal, Users, X, Zap } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useMeta } from './api'
@@ -13,6 +13,23 @@ import { ErrorBox, Field, money, Paging, Select } from './ui'
 import { PageState } from './PageState'
 
 type Mode = 'rent' | 'buy'
+
+function readCatalogFilters(form: HTMLFormElement) {
+  const filters = new URLSearchParams()
+  for (const [key, value] of new FormData(form)) {
+    const text = String(value).trim()
+    if (text) filters.set(key, key === 'max_price' ? String(Math.round(Number(text) * 100)) : text)
+  }
+  return filters
+}
+
+function invalidRentalDate(filters: URLSearchParams) {
+  const start = filters.get('starts_at')
+  const end = filters.get('ends_at')
+  if (!start && !end) return null
+  if (!start) return 'starts_at'
+  return !end || end <= start ? 'ends_at' : null
+}
 
 function VehicleImage({ vehicle }: { vehicle: Vehicle }) {
   const label = useCommerceCopy()
@@ -67,29 +84,28 @@ export function VehicleCard({ vehicle, mode = 'rent', search = '', meta }: { veh
 
 function SearchPanel({ meta }: { meta?: Meta }) {
   const { t } = useLocale()
+  const label = useCommerceCopy()
   const [mode, setMode] = useState<Mode>('rent')
   const [branch, setBranch] = useState('')
-  const [error, setError] = useState('')
+  const [dateError, setDateError] = useState<ReturnType<typeof invalidRentalDate>>(null)
   const navigate = useNavigate()
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const query = new URLSearchParams()
-    new FormData(event.currentTarget).forEach((value, key) => { if (value) query.set(key, String(value)) })
-    const pickup = query.get('starts_at')
-    const dropoff = query.get('ends_at')
-    if ((pickup || dropoff) && (!pickup || !dropoff || dropoff <= pickup)) {
-      setError('Select a pickup and a later return time.')
+    const query = readCatalogFilters(event.currentTarget)
+    const invalid = invalidRentalDate(query)
+    if (invalid) {
+      setDateError(invalid)
+      event.currentTarget.querySelector<HTMLInputElement>(`[name="${invalid}"]`)?.focus()
       return
     }
-    if (query.get('max_price')) query.set('max_price', String(Math.round(Number(query.get('max_price')) * 100)))
     navigate('/' + mode + (query.size ? '?' + query : ''))
   }
   return <div className="search-panel">
     <div className="search-tabs" aria-label="Vehicle search type">
-      <button type="button" className={mode === 'rent' ? 'active' : ''} aria-pressed={mode === 'rent'} onClick={() => { setMode('rent'); setError('') }}><CarFront size={20} />{t.rent}</button>
-      <button type="button" className={mode === 'buy' ? 'active' : ''} aria-pressed={mode === 'buy'} onClick={() => { setMode('buy'); setError('') }}><Car size={20} />{t.buy}</button>
+      <button type="button" className={mode === 'rent' ? 'active' : ''} aria-pressed={mode === 'rent'} onClick={() => { setMode('rent'); setDateError(null) }}><CarFront size={20} />{t.rent}</button>
+      <button type="button" className={mode === 'buy' ? 'active' : ''} aria-pressed={mode === 'buy'} onClick={() => { setMode('buy'); setDateError(null) }}><Car size={20} />{t.buy}</button>
     </div>
-    <form className="quick-search" onSubmit={search} key={mode} onChange={() => setError('')}>
+    <form className="quick-search" onSubmit={search} key={mode} onChange={() => setDateError(null)}>
       <Field label={<><MapPin size={14} /> {mode === 'rent' ? t.pickup : t.locations}</>}>
         <Select name="branch" value={branch} onChange={event => setBranch(event.target.value)}>
           <option value="">{t.allBranches}</option>
@@ -98,8 +114,8 @@ function SearchPanel({ meta }: { meta?: Meta }) {
       </Field>
       {mode === 'rent' ? <>
         <Field label={<><MapPin size={14} /> {t.dropoff}</>}><Select name="return_branch"><option value="">{t.sameBranch}</option>{meta?.branches.map(location => <option key={location.id} value={location.id}>{location.city}</option>)}</Select></Field>
-        <Field label={<><CalendarDays size={14} /> {t.pickupDate}</>}><input type="datetime-local" name="starts_at" /></Field>
-        <Field label={<><CalendarDays size={14} /> {t.returnDate}</>}><input type="datetime-local" name="ends_at" /></Field>
+        <Field label={<><CalendarDays size={14} /> {t.pickupDate}</>}><input type="datetime-local" name="starts_at" aria-invalid={dateError === 'starts_at'} aria-describedby={dateError === 'starts_at' ? 'home-date-error' : undefined} /></Field>
+        <Field label={<><CalendarDays size={14} /> {t.returnDate}</>}><input type="datetime-local" name="ends_at" aria-invalid={dateError === 'ends_at'} aria-describedby={dateError === 'ends_at' ? 'home-date-error' : undefined} /></Field>
       </> : <>
         <Field label="Brand"><Select name="brand"><option value="">All brands</option>{meta?.brands.map(brand => <option key={brand}>{brand}</option>)}</Select></Field>
         <Field label={'Max. price (' + (meta?.currency || 'MAD') + ')'}><input name="max_price" type="number" min="1" max="10000000" placeholder="Any price" /></Field>
@@ -107,7 +123,7 @@ function SearchPanel({ meta }: { meta?: Meta }) {
       </>}
       <Field label={t.category}><Select name="category"><option value="">{t.any}</option>{meta?.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</Select></Field>
       <button className="button primary"><Search size={18} />{t.search}</button>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {dateError && <p className="form-error catalog-date-error" id="home-date-error" role="alert">{label('rentalDatesError')}</p>}
     </form>
   </div>
 }
@@ -257,34 +273,78 @@ export function Home() {
 
 const accepted = ['q', 'branch', 'return_branch', 'brand', 'category', 'fuel', 'transmission', 'condition', 'sort', 'page', 'starts_at', 'ends_at', 'min_price', 'max_price', 'seats', 'year', 'max_mileage']
 
+function CatalogSelect({ name, initial, empty, options }: {
+  name: string
+  initial: string | null
+  empty: string
+  options?: { value: string; label: string }[]
+}) {
+  const [value, setValue] = useState(initial || '')
+  const label = useCommerceCopy()
+  return <Select name={name} value={value} onChange={event => setValue(event.target.value)}>
+    <option value="">{empty}</option>
+    {value && !options?.some(option => option.value === value) && <option value={value}>{options ? value : label('loading')}</option>}
+    {options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </Select>
+}
+
 export function Catalog({ mode }: { mode: Mode }) {
   const label = useCommerceCopy()
   const { t } = useLocale()
   const [params, setParams] = useSearchParams()
   const [layout, setLayout] = useState<'grid' | 'list'>('grid')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [dateError, setDateError] = useState<ReturnType<typeof invalidRentalDate>>(null)
+  const [resetKey, setResetKey] = useState(0)
+  const filterTrigger = useRef<HTMLButtonElement>(null)
+  const firstFilter = useRef<HTMLInputElement>(null)
+  const resultsHeading = useRef<HTMLHeadingElement>(null)
   const { data: meta } = useMeta()
+  useEffect(() => {
+    if (filtersOpen) firstFilter.current?.focus()
+  }, [filtersOpen])
+
+  function closeFilters() {
+    setFiltersOpen(false)
+    if (filterTrigger.current?.getClientRects().length) filterTrigger.current.focus()
+  }
+
   const filtered = new URLSearchParams({ mode })
   for (const key of accepted) {
     const value = params.get(key)
     if (value) filtered.set(key, value)
   }
-  const results = useQuery({ queryKey: ['catalog', filtered.toString()], queryFn: () => api<Page<Vehicle>>('/catalog?' + filtered), placeholderData: keepPreviousData })
+  const results = useQuery({ queryKey: ['catalog', filtered.toString()], queryFn: () => api<Page<Vehicle>>('/catalog?' + filtered) })
+  const formKey = new URLSearchParams([...filtered].filter(([key]) => key !== 'sort' && key !== 'page')).toString()
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value); else next.delete(key)
     if (key !== 'page') next.delete('page')
     setParams(next)
+    if (key === 'page') resultsHeading.current?.focus()
   }
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const next = new URLSearchParams()
-    const form = new FormData(event.currentTarget)
-    form.forEach((value, key) => { if (value) next.set(key, key === 'max_price' ? String(Math.round(Number(value) * 100)) : String(value)) })
-    if (params.get('sort')) next.set('sort', params.get('sort')!)
+    const next = readCatalogFilters(event.currentTarget)
+    const invalid = invalidRentalDate(next)
+    if (invalid) {
+      setDateError(invalid)
+      event.currentTarget.querySelector<HTMLInputElement>(`[name="${invalid}"]`)?.focus()
+      return
+    }
+    const sort = params.get('sort')
+    if (sort) next.set('sort', sort)
     setParams(next)
-    setFiltersOpen(false)
+    closeFilters()
   }
+  function resetFilters() {
+    setDateError(null)
+    setResetKey(key => key + 1)
+    setParams({})
+  }
+  const branches = meta?.branches.map(branch => ({ value: String(branch.id), label: branch.city }))
+  const categories = meta?.categories.map(category => ({ value: String(category.id), label: category.name }))
+  const brands = meta?.brands.map(brand => ({ value: brand, label: brand }))
   const category = meta?.categories.find(item => String(item.id) === params.get('category'))
   const itinerary = new URLSearchParams([...params].filter(([key]) => ['starts_at', 'ends_at', 'return_branch'].includes(key)))
   const cycle = !!category && /bicycl|bike|scooter/.test(category.slug)
@@ -295,17 +355,20 @@ export function Catalog({ mode }: { mode: Mode }) {
         <Link aria-current={mode === 'buy' ? 'page' : undefined} to="/buy">{t.buy}</Link></nav>
     </div>
     <div className="catalog-layout">
-      <aside id="catalog-filters" className={'filter-panel ' + (filtersOpen ? 'filters-open' : '')}>
-        <div className="filter-heading"><h2>{label('filters')}</h2><div><button className="text-button" onClick={() => setParams({})}>{label('clear')}</button><button className="icon-button close-filters" aria-label="Close filters" onClick={() => setFiltersOpen(false)}><X size={17} /></button></div></div>
-        <form key={params.toString()} className="stack" onSubmit={apply}>
-          <Field label={t.search}><input name="q" defaultValue={params.get('q') || ''} maxLength={80} placeholder={label('findModel')} /></Field>
-          <Field label="Location"><Select name="branch" defaultValue={params.get('branch') || ''}><option value="">All locations</option>{meta?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.city}</option>)}</Select></Field>
-          <Field label="Category"><Select name="category" defaultValue={params.get('category') || ''}><option value="">All categories</option>{meta?.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
-          <Field label="Brand"><Select name="brand" defaultValue={params.get('brand') || ''}><option value="">All brands</option>{meta?.brands.map(brand => <option key={brand}>{brand}</option>)}</Select></Field>
+      <aside id="catalog-filters" className={'filter-panel ' + (filtersOpen ? 'filters-open' : '')} onKeyDown={event => {
+        if (event.key === 'Escape' && filtersOpen) closeFilters()
+      }}>
+        <div className="filter-heading"><h2>{label('filters')}</h2><div><button className="text-button" onClick={resetFilters}>{label('clear')}</button><button className="icon-button close-filters" aria-label={label('closeFilters')} onClick={closeFilters}><X size={17} /></button></div></div>
+        <form key={formKey + ':' + resetKey} className="stack" onSubmit={apply} onChange={() => setDateError(null)}>
+          <Field label={t.search}><input ref={firstFilter} name="q" defaultValue={params.get('q') || ''} maxLength={80} placeholder={label('findModel')} /></Field>
+          <Field label={mode === 'rent' ? t.pickup : t.locations}><CatalogSelect name="branch" initial={params.get('branch')} empty={t.allBranches} options={branches} /></Field>
+          <Field label={t.category}><CatalogSelect name="category" initial={params.get('category')} empty={t.any} options={categories} /></Field>
+          <Field label="Brand"><CatalogSelect name="brand" initial={params.get('brand')} empty="All brands" options={brands} /></Field>
           {mode === 'rent' ? <>
-            <Field label={t.dropoff}><Select name="return_branch" defaultValue={params.get('return_branch') || ''}><option value="">{t.sameBranch}</option>{meta?.branches.map(item => <option key={item.id} value={item.id}>{item.city}</option>)}</Select></Field>
-            <Field label="Pickup time"><input type="datetime-local" name="starts_at" defaultValue={params.get('starts_at') || ''} /></Field>
-            <Field label="Return time"><input type="datetime-local" name="ends_at" defaultValue={params.get('ends_at') || ''} /></Field>
+            <Field label={t.dropoff}><CatalogSelect name="return_branch" initial={params.get('return_branch')} empty={t.sameBranch} options={branches} /></Field>
+            <Field label={t.pickupDate}><input type="datetime-local" name="starts_at" defaultValue={params.get('starts_at') || ''} aria-invalid={dateError === 'starts_at'} aria-describedby={dateError === 'starts_at' ? 'catalog-date-error' : undefined} /></Field>
+            <Field label={t.returnDate}><input type="datetime-local" name="ends_at" defaultValue={params.get('ends_at') || ''} aria-invalid={dateError === 'ends_at'} aria-describedby={dateError === 'ends_at' ? 'catalog-date-error' : undefined} /></Field>
+            {dateError && <p className="form-error" id="catalog-date-error" role="alert">{label('rentalDatesError')}</p>}
           </> : <Field label="Condition"><Select name="condition" defaultValue={params.get('condition') || ''}><option value="">Any condition</option><option value="new">New</option><option value="used">Used</option></Select></Field>}
           <Field label={mode === 'rent' ? 'Max. daily rate (' + (meta?.currency || 'MAD') + ')' : 'Max. price (' + (meta?.currency || 'MAD') + ')'}><input type="number" min="1" max="10000000" name="max_price" defaultValue={params.get('max_price') ? Number(params.get('max_price')) / 100 : ''} /></Field>
           {!cycle && <><Field label="Fuel"><Select name="fuel" defaultValue={params.get('fuel') || ''}><option value="">All fuel types</option>{['Petrol', 'Diesel', 'Hybrid', 'Electric'].map(fuel => <option key={fuel}>{fuel}</option>)}</Select></Field>
@@ -313,10 +376,11 @@ export function Catalog({ mode }: { mode: Mode }) {
           <button className="button primary"><Search size={17} />{label('apply')}</button>
         </form>
       </aside>
-      <section aria-label="Vehicle results">
+      <section className="catalog-results" aria-labelledby="catalog-results">
+        <h2 className="sr-only" id="catalog-results" tabIndex={-1} ref={resultsHeading}>{label('vehicleResults')}</h2>
         <div className="result-toolbar">
-          <button className="button outline mobile-filters" aria-controls="catalog-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} />{label('filters')}</button>
-          <span aria-live="polite">{results.data ? results.data.total + ' vehicles' : 'Fleet results'}</span>
+          <button ref={filterTrigger} className="button outline mobile-filters" aria-controls="catalog-filters" aria-expanded={filtersOpen} onClick={() => filtersOpen ? closeFilters() : setFiltersOpen(true)}><SlidersHorizontal size={16} />{label('filters')}</button>
+          <span aria-live="polite">{results.data ? results.data.total + ' vehicles' : label('vehicleResults')}</span>
           <div className="toolbar-controls">
             <Select aria-label={label('sort')} value={params.get('sort') || 'recommended'} onChange={event => update('sort', event.target.value)}>
               <option value="recommended">{label('recommended')}</option><option value="price_asc">{label('lowest')}</option><option value="price_desc">{label('highest')}</option><option value="newest">{label('newest')}</option>
@@ -331,7 +395,7 @@ export function Catalog({ mode }: { mode: Mode }) {
             {results.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} search={mode === 'buy' ? '?mode=buy' : itinerary.size ? '?' + itinerary : ''} />)}
           </div>
           <Paging current={results.data.current_page} last={results.data.last_page} go={page => update('page', String(page))} />
-        </> : !results.isError && <div className="empty"><CarFront size={35} /><h3>{label('noVehicles')}</h3><p>{label('tryFilters')}</p><button className="button outline" onClick={() => setParams({})}>{label('clear')}</button></div>}
+        </> : !results.isError && <div className="empty"><CarFront size={35} /><h3>{label('noVehicles')}</h3><p>{label('tryFilters')}</p><button className="button outline" onClick={resetFilters}>{label('clear')}</button></div>}
       </section>
     </div>
   </main>

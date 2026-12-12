@@ -70,6 +70,48 @@ test('public catalog, shortlist, Arabic direction, and responsive navigation', a
   expect(errors).toEqual([])
 })
 
+test('mobile rental filters retain a shared branch and validate dates before searching', async ({ page }) => {
+  const response = await page.request.get('/api/v1/catalog/meta')
+  const { branches, business_date: businessDate } = await response.json()
+  const branch = branches[0]
+  let allowMetadata!: () => void
+  const waitForMetadata = new Promise<void>(resolve => { allowMetadata = resolve })
+  await page.route('**/api/v1/catalog/meta', async route => {
+    await waitForMetadata
+    await route.fulfill({ response })
+  })
+
+  await page.setViewportSize({ width: 320, height: 820 })
+  await page.goto('/rent?branch=' + branch.id)
+  const toggle = page.getByRole('button', { name: 'Filters', exact: true })
+  await toggle.click()
+  const search = page.getByRole('textbox', { name: 'Find a vehicle' })
+  await expect(search).toBeFocused()
+  const pickupBranch = page.getByLabel('Pickup branch')
+  await expect(pickupBranch).toHaveValue(String(branch.id))
+  allowMetadata()
+  await expect(pickupBranch.locator('option:checked')).toHaveText(branch.city)
+
+  const rentalDay = new Date(businessDate + 'T12:00:00Z')
+  rentalDay.setUTCDate(rentalDay.getUTCDate() + (9 - rentalDay.getUTCDay()) % 7 + 7)
+  const day = rentalDay.toISOString().slice(0, 10)
+  const pickup = page.getByLabel('Pickup date')
+  const end = page.getByLabel('Return date')
+  await pickup.fill(day + 'T10:00')
+  await page.getByRole('button', { name: 'Apply filters' }).click()
+  await expect(page.getByRole('alert')).toContainText('Select a pickup time and a later return time.')
+  await expect(end).toBeFocused()
+  await expect(page).not.toHaveURL(/starts_at/)
+  await end.fill(day + 'T11:00')
+  const results = page.waitForResponse(result => result.url().includes('/api/v1/catalog?') && result.url().includes('ends_at='))
+  await page.getByRole('button', { name: 'Apply filters' }).click()
+  expect((await results).status()).toBe(200)
+  await expect(page).toHaveURL(/branch=.*&starts_at=.*&ends_at=/)
+  await expect(toggle).toBeFocused()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test('localized missing pages and a vehicle outage can be recovered', async ({ page }) => {
   await page.goto('/unavailable-listing')
   await expect(page.getByRole('heading', { name: 'Page unavailable' })).toBeVisible()

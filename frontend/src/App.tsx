@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { GitCompareArrows, Globe, Heart, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { AccountHome, AccountShell, BookingsList, BookingView, CustomerSales, roles } from './Account'
@@ -10,6 +10,7 @@ import { useMeta, useSession } from './api'
 import { Loading } from './ui'
 import { PageState } from './PageState'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
+import { useCommerceCopy } from './commerceCopy'
 import { Profile, SupportList, SupportView } from './Support'
 import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
 
@@ -37,18 +38,39 @@ function Brand() {
 
 function Header() {
   const { locale, setLocale, t } = useLocale()
+  const label = useCommerceCopy()
   const { data: user } = useSession()
   const { saved, compared } = useShortlist()
   const location = useLocation()
-  const [menu, setMenu] = useState(false)
+  const [menuEntry, setMenuEntry] = useState<string | null>(null)
+  const menu = menuEntry === location.key
+  const menuButton = useRef<HTMLButtonElement>(null)
   const [dark, setDark] = useState(() => localStorage.getItem('autosphere.theme') === 'dark')
   const account = user ? user.role === 'customer' ? '/account' : '/staff' : '/sign-in'
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
     localStorage.setItem('autosphere.theme', dark ? 'dark' : 'light')
   }, [dark])
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenuEntry(null)
+    const desktop = window.matchMedia('(min-width: 1081px)')
+    desktop.addEventListener('change', close)
+    window.addEventListener('popstate', close)
+    return () => {
+      desktop.removeEventListener('change', close)
+      window.removeEventListener('popstate', close)
+    }
+  }, [menu])
   const links = <><NavLink to="/" end>{t.home}</NavLink><NavLink to="/rent">{t.rent}</NavLink><NavLink to="/buy">{t.buy}</NavLink><NavLink to="/offers">{t.offers}</NavLink><Link to="/#locations">{t.locations}</Link><Link to="/pages/about">{t.about}</Link><Link to="/pages/contact">{t.contact}</Link></>
-  return <header className="site-header">
+  return <header className="site-header" onKeyDown={event => {
+    if (menu && event.key === 'Escape') {
+      setMenuEntry(null)
+      menuButton.current?.focus()
+    }
+  }} onClickCapture={event => {
+    if (menu && event.target instanceof Element && event.target.closest('a')) setMenuEntry(null)
+  }}>
     <div className="wrap top-line"><Brand />
       <nav className="desktop-nav" aria-label="Main navigation">{links}</nav>
       <div className="nav-actions">
@@ -58,10 +80,10 @@ function Header() {
         <Link className="icon-button compare-link" to="/compare" aria-label={t.compare + (compared.length ? ' (' + compared.length + ')' : '')}><GitCompareArrows size={19} />{!!compared.length && <span className="nav-count">{compared.length}</span>}</Link>
         <Link className="icon-button favorites-link" to="/favorites" aria-label={t.saved + (saved.length ? ' (' + saved.length + ')' : '')}><Heart size={19} />{!!saved.length && <span className="nav-count">{saved.length}</span>}</Link>
         <Link className="button header-account" to={account} aria-label={t.account}><UserRound size={17} /><span>{t.account}</span></Link>
-        <button className="icon-button menu-button" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
+        <button ref={menuButton} className="icon-button menu-button" aria-label={label(menu ? 'closeNavigation' : 'openNavigation')} aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenuEntry(menu ? null : location.key)}>{menu ? <X /> : <Menu />}</button>
       </div>
     </div>
-    {menu && <nav className="mobile-nav wrap" aria-label="Mobile navigation" key={location.pathname} onClick={() => setMenu(false)}>{links}<Link to="/compare">{t.compare}</Link><Link to="/favorites">{t.saved}</Link></nav>}
+    <nav id="mobile-navigation" className="mobile-nav wrap" hidden={!menu} aria-label={label('mobileNavigation')}>{links}<Link to="/compare">{t.compare}</Link><Link to="/favorites">{t.saved}</Link></nav>
   </header>
 }
 
