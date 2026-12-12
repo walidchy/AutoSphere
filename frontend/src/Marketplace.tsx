@@ -271,7 +271,8 @@ export function Home() {
   </div>
 }
 
-const accepted = ['q', 'branch', 'return_branch', 'brand', 'category', 'fuel', 'transmission', 'condition', 'sort', 'page', 'starts_at', 'ends_at', 'min_price', 'max_price', 'seats', 'year', 'max_mileage']
+const catalogLinkFilters = ['sort', 'min_price', 'seats', 'year', 'max_mileage']
+const accepted = ['q', 'branch', 'return_branch', 'brand', 'category', 'fuel', 'transmission', 'condition', 'page', 'starts_at', 'ends_at', 'max_price', ...catalogLinkFilters]
 
 function CatalogSelect({ name, initial, empty, options }: {
   name: string
@@ -332,8 +333,10 @@ export function Catalog({ mode }: { mode: Mode }) {
       event.currentTarget.querySelector<HTMLInputElement>(`[name="${invalid}"]`)?.focus()
       return
     }
-    const sort = params.get('sort')
-    if (sort) next.set('sort', sort)
+    for (const key of catalogLinkFilters) {
+      const value = params.get(key)
+      if (value) next.set(key, value)
+    }
     setParams(next)
     closeFilters()
   }
