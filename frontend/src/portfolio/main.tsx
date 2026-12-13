@@ -1,7 +1,7 @@
-import { StrictMode, useEffect, useState } from 'react'
+import { StrictMode, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { HashRouter, Link, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import { CarFront, ClipboardList, MapPin, ShieldCheck, Wrench } from 'lucide-react'
+import { HashRouter, Link, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, CalendarDays, CarFront, Check, ClipboardList, Clock3, MapPin, Users } from 'lucide-react'
 import { LocaleProvider } from '../locale'
 import { QuoteSummary } from '../QuoteSummary'
 import { Field, money, Select } from '../ui'
@@ -12,16 +12,15 @@ import './portfolio.css'
 const assets = import.meta.env.BASE_URL
 const currency = 'MAD'
 const vehicles = [
-  { slug: 'bmw-4-series', name: 'BMW 4 Series', branch: 'Casablanca', image: 'bmw.webp', seats: 4, daily: 120_000, deposit: 250_000 },
-  { slug: 'defender-110', name: 'Land Rover Defender 110', branch: 'Marrakech', image: 'defender.webp', seats: 5, daily: 175_000, deposit: 350_000 },
-  { slug: 'porsche-718', name: 'Porsche 718 Spyder', branch: 'Casablanca', image: 'porsche.webp', seats: 2, daily: 220_000, deposit: 500_000 },
+  { slug: 'bmw-4-series', name: 'BMW 4 Series', category: 'Grand tourer', branch: 'Casablanca', image: 'bmw.webp', seats: 4, daily: 120_000, deposit: 250_000 },
+  { slug: 'defender-110', name: 'Land Rover Defender 110', category: 'Adventure SUV', branch: 'Marrakech', image: 'defender.webp', seats: 5, daily: 175_000, deposit: 350_000 },
+  { slug: 'porsche-718', name: 'Porsche 718 Spyder', category: 'Roadster', branch: 'Casablanca', image: 'porsche.webp', seats: 2, daily: 220_000, deposit: 500_000 },
 ]
-const bookings = [
-  { reference: 'DEMO-104', slug: 'bmw-4-series', status: 'Picked up' },
-  { reference: 'DEMO-105', slug: 'defender-110', status: 'Confirmed' },
-  { reference: 'DEMO-106', slug: 'porsche-718', status: 'Pending' },
-]
+type Vehicle = typeof vehicles[number]
+type Dates = { start: string; end: string }
+type Booking = Dates & { reference: string; slug: string; status: 'Picked up' | 'Confirmed' | 'Pending' }
 const branches = [...new Set(vehicles.map(vehicle => vehicle.branch))]
+const storageKey = 'autosphere.portfolio.reservations.v1'
 
 function localDate(offset = 0) {
   const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
@@ -30,30 +29,110 @@ function localDate(offset = 0) {
   return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10)
 }
 
-function Fleet() {
-  const [branch, selectBranch] = useState('')
-  const available = vehicles.filter(vehicle => !branch || vehicle.branch === branch)
+function dateLabel(value: string) {
+  return new Date(value + 'T12:00:00Z').toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
+}
+
+function rentalDays({ start, end }: Dates) {
+  if (![start, end].every(value => /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && new Date(value + 'T00:00:00Z').toJSON()?.slice(0, 10) === value)) return 0
+  const days = (Date.parse(end) - Date.parse(start)) / 86_400_000
+  return start >= localDate() && days >= 1 && days <= 30 ? days : 0
+}
+
+function readDates(params: URLSearchParams): Dates {
+  const dates = { start: params.get('start') ?? '', end: params.get('end') ?? '' }
+  return rentalDays(dates) ? dates : { start: localDate(1), end: localDate(3) }
+}
+
+function sampleBookings(): Booking[] {
+  return [
+    { reference: 'DEMO-104', slug: 'bmw-4-series', status: 'Picked up', start: localDate(-1), end: localDate(1) },
+    { reference: 'DEMO-105', slug: 'defender-110', status: 'Confirmed', start: localDate(4), end: localDate(6) },
+    { reference: 'DEMO-106', slug: 'porsche-718', status: 'Pending', start: localDate(7), end: localDate(9) },
+  ]
+}
+
+function loadBookings(): Booking[] {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
+    if (Array.isArray(value) && value.every((item: Partial<Booking> | null) => item
+      && vehicles.some(vehicle => vehicle.slug === item.slug)
+      && typeof item.reference === 'string' && typeof item.start === 'string' && typeof item.end === 'string'
+      && ['Picked up', 'Confirmed', 'Pending'].includes(item.status ?? ''))) return value as Booking[]
+  } catch { /* The fictional fleet is available if storage is unavailable. */ }
+  return sampleBookings()
+}
+
+function BranchField({ label, value, change }: { label: string; value: string; change: (value: string) => void }) {
+  return <Field label={label}><Select value={value} onChange={event => change(event.target.value)}>
+    <option value="">All branches</option>{branches.map(city => <option key={city}>{city}</option>)}
+  </Select></Field>
+}
+
+function DateFields({ dates, change }: { dates: Dates; change: (dates: Dates) => void }) {
+  const today = localDate()
   return <>
-    <section className="demo-hero">
-      <div><h1>Explore the rental fleet</h1><p>Choose a branch, browse cars, and work out the cost of a rental.</p></div>
-      <img src={assets + 'images/hero.webp'} alt="" width="720" height="320" />
+    <Field label="Pickup date"><input type="date" required min={today} value={dates.start} onChange={event => change({ ...dates, start: event.target.value })} /></Field>
+    <Field label="Return date"><input type="date" required min={dates.start || today} value={dates.end} onChange={event => change({ ...dates, end: event.target.value })} /></Field>
+  </>
+}
+
+function Fleet() {
+  const [params, setParams] = useSearchParams()
+  const branch = params.get('branch') ?? ''
+  const currentBranch = branches.includes(branch) ? branch : ''
+  const [draftBranch, setDraftBranch] = useState(currentBranch)
+  const dates = readDates(params)
+  const [draftDates, setDraftDates] = useState(dates)
+  const [error, setError] = useState('')
+  const available = vehicles.filter(vehicle => !currentBranch || vehicle.branch === currentBranch)
+  const itinerary = new URLSearchParams(dates).toString()
+
+  function updateFleet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!rentalDays(draftDates)) { setError('Choose a return date 1 to 30 days after pickup.'); return }
+    setError('')
+    const next = new URLSearchParams(draftDates)
+    if (draftBranch) next.set('branch', draftBranch)
+    setParams(next)
+    requestAnimationFrame(() => document.getElementById('portfolio-fleet')?.focus())
+  }
+
+  return <>
+    <section className="portfolio-hero">
+      <img className="portfolio-hero-image" src={assets + 'images/hero.webp'} alt="" fetchPriority="high" />
+      <div className="portfolio-hero-copy">
+        <p className="portfolio-kicker"><MapPin size={15} aria-hidden="true" /> Casablanca &amp; Marrakech</p>
+        <h1>Find your next drive.</h1>
+        <p>Pick your dates, browse the fleet and see the full cost before reserving.</p>
+      </div>
     </section>
-    <section className="stack" aria-label="Rental vehicles">
-      <div className="demo-fleet-filter">
-        <Field label="Pickup branch"><Select value={branch} onChange={event => selectBranch(event.target.value)}>
-          <option value="">All branches</option>{branches.map(city => <option key={city}>{city}</option>)}
-        </Select></Field>
+    <form className="portfolio-search" onSubmit={updateFleet} onChange={() => setError('')}>
+      <BranchField label="Pickup branch" value={draftBranch} change={setDraftBranch} />
+      <DateFields dates={draftDates} change={setDraftDates} />
+      <button type="submit" className="portfolio-primary">Find vehicles <ArrowRight size={17} aria-hidden="true" /></button>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </form>
+    <section id="portfolio-fleet" className="portfolio-fleet" aria-labelledby="portfolio-fleet-title" tabIndex={-1}>
+      <div className="portfolio-heading-row">
+        <div><h2 id="portfolio-fleet-title">Rental fleet</h2><p>{dateLabel(dates.start)} – {dateLabel(dates.end)} · {currentBranch || 'All branches'}</p></div>
         <span role="status">{available.length} {available.length === 1 ? 'vehicle' : 'vehicles'}</span>
       </div>
-      <div className="vehicle-grid">{available.map(vehicle => <article className="vehicle-card" key={vehicle.slug}>
-        <div className="vehicle-image"><Link to={'/vehicle/' + vehicle.slug} aria-label={'View ' + vehicle.name}>
-          <img src={assets + 'images/' + vehicle.image} alt={vehicle.name} loading="lazy" />
-        </Link></div>
+      <div className="vehicle-grid">{available.map(vehicle => <article className="vehicle-card portfolio-car" key={vehicle.slug}>
+        <div className="vehicle-image">
+          <Link to={'/vehicle/' + vehicle.slug + '?' + itinerary} aria-label={'View ' + vehicle.name}>
+            <img src={assets + 'images/' + vehicle.image} alt={vehicle.name} loading="lazy" />
+          </Link>
+          <span className="portfolio-car-category">{vehicle.category}</span>
+        </div>
         <div className="vehicle-copy">
-          <div className="vehicle-meta"><span><MapPin size={14} aria-hidden="true" />{vehicle.branch}</span><span>{vehicle.seats} seats</span></div>
-          <h2 className="demo-car-name"><Link to={'/vehicle/' + vehicle.slug}>{vehicle.name}</Link></h2>
-          <div className="vehicle-price"><strong>{money(vehicle.daily, currency)} / day</strong>
-            <Link className="button outline" to={'/vehicle/' + vehicle.slug} aria-label={'Get a quote for ' + vehicle.name}>Get a quote</Link>
+          <h3>{vehicle.name}</h3>
+          <div className="vehicle-meta"><span><MapPin size={14} aria-hidden="true" />{vehicle.branch}</span><span><Users size={14} aria-hidden="true" />{vehicle.seats} seats</span></div>
+          <div className="portfolio-car-action"><div><strong>{money(vehicle.daily, currency)}</strong><small> / day</small></div>
+            <Link className="portfolio-quiet" to={'/vehicle/' + vehicle.slug + '?' + itinerary} aria-label={'Get a quote for ' + vehicle.name}>
+              Get a quote <ArrowRight size={16} aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </article>)}</div>
@@ -61,100 +140,136 @@ function Fleet() {
   </>
 }
 
-function RentalQuote() {
+function RentalQuote({ reserve }: { reserve: (vehicle: Vehicle, dates: Dates) => Booking }) {
   const { slug } = useParams()
+  const [params] = useSearchParams()
   const vehicle = vehicles.find(item => item.slug === slug)
-  const today = localDate()
-  const [start, setStart] = useState(() => localDate(1))
-  const [end, setEnd] = useState(() => localDate(3))
+  const [dates, setDates] = useState(() => readDates(params))
   const [quote, setQuote] = useState<Quote>()
+  const [booking, setBooking] = useState<Booking>()
   const [error, setError] = useState('')
   if (!vehicle) return <Missing />
+
+  function updateDates(next: Dates) {
+    setDates(next)
+    setQuote(undefined)
+    setBooking(undefined)
+    setError('')
+  }
+
   return <>
-    <Link to="/">Back to the fleet</Link>
-    <div className="page-heading"><h1>{vehicle.name}</h1><p>{vehicle.branch} pickup · {vehicle.seats} seats</p></div>
-    <div className="demo-quote-layout">
-      <img className="demo-quote-photo" src={assets + 'images/' + vehicle.image} alt={vehicle.name} />
-      <section className="surface stack" aria-label="Rental estimate">
-        <h2>Rental estimate</h2>
-        <form className="stack" onSubmit={event => {
+    <Link className="portfolio-back" to="/"><ArrowLeft size={16} aria-hidden="true" /> Back to the fleet</Link>
+    <div className="portfolio-quote-layout">
+      <section className="portfolio-vehicle-detail" aria-labelledby="portfolio-vehicle-title">
+        <img src={assets + 'images/' + vehicle.image} alt={vehicle.name} />
+        <div><p className="portfolio-kicker">{vehicle.category}</p><h1 id="portfolio-vehicle-title">{vehicle.name}</h1><p>{vehicle.branch} pickup · {vehicle.seats} seats</p></div>
+      </section>
+      <section className="portfolio-panel stack" aria-labelledby="portfolio-quote-title">
+        <div><h2 id="portfolio-quote-title">Rental estimate</h2><p className="muted">{money(vehicle.daily, currency)} per day</p></div>
+        <form className="portfolio-quote-form" onSubmit={event => {
           event.preventDefault()
-          const days = (Date.parse(end) - Date.parse(start)) / 86_400_000
-          if (!Number.isInteger(days) || days < 1 || days > 30) {
-            setError('Choose a return date 1 to 30 days after pickup.')
-            return
-          }
+          const days = rentalDays(dates)
+          if (!days) { setError('Choose a return date 1 to 30 days after pickup.'); return }
           const base = days * vehicle.daily
-          setError('')
           setQuote({ currency, days, base, total: base, deposit: vehicle.deposit, options: [], included_km: days * 200 })
-        }} onChange={() => { setQuote(undefined); setError('') }}>
-          <Field label="Pickup date"><input type="date" required min={today} value={start} onChange={event => setStart(event.target.value)} /></Field>
-          <Field label="Return date"><input type="date" required min={start || today} value={end} onChange={event => setEnd(event.target.value)} /></Field>
-          <button type="submit" className="button primary">Calculate quote</button>
+        }}>
+          <DateFields dates={dates} change={updateDates} />
+          <button className="portfolio-quiet" type="submit" disabled={!!booking}>Calculate quote <ArrowRight size={17} aria-hidden="true" /></button>
         </form>
         {error && <p role="alert" className="form-error">{error}</p>}
-        {quote && <section className="stack" aria-label="Sample quote" aria-live="polite"><QuoteSummary quote={quote} /></section>}
-        <p className="muted">Sample pricing includes a daily rate and a refundable deposit.</p>
+        {quote && <section className="portfolio-quote-result stack" aria-label="Sample quote">
+          <div aria-live="polite"><QuoteSummary quote={quote} /></div>
+          {booking ? <div className="portfolio-confirmation" role="status">
+            <strong><Check size={18} aria-hidden="true" /> Demo reservation {booking.reference} created</strong>
+            <Link className="portfolio-quiet" to="/staff">See it in the staff dashboard <ArrowRight size={16} aria-hidden="true" /></Link>
+          </div> : <button type="button" className="portfolio-primary" onClick={() => setBooking(reserve(vehicle, dates))}>
+            Create demo reservation <ArrowRight size={17} aria-hidden="true" />
+          </button>}
+        </section>}
       </section>
     </div>
   </>
 }
 
-function StaffPreview() {
+function StaffPreview({ bookings }: { bookings: Booking[] }) {
   const [branch, selectBranch] = useState('')
-  const selectedFleet = vehicles.filter(vehicle => !branch || vehicle.branch === branch)
-  const rows = bookings.flatMap(booking => {
-    const vehicle = selectedFleet.find(item => item.slug === booking.slug)
+  const fleet = vehicles.filter(vehicle => !branch || vehicle.branch === branch)
+  const rows = [...bookings].reverse().flatMap(booking => {
+    const vehicle = fleet.find(item => item.slug === booking.slug)
     return vehicle ? [{ ...booking, vehicle }] : []
   })
+  const metrics = [
+    { label: 'Fleet vehicles', value: fleet.length, Icon: CarFront },
+    { label: 'Picked up', value: rows.filter(item => item.status === 'Picked up').length, Icon: CarFront },
+    { label: 'Confirmed', value: rows.filter(item => item.status === 'Confirmed').length, Icon: CalendarDays },
+    { label: 'Pending review', value: rows.filter(item => item.status === 'Pending').length, Icon: Clock3 },
+  ]
   return <>
-    <div className="page-heading"><h1>Staff dashboard</h1><p>Read-only preview of fleet and reservations.</p></div>
-    <Field label="Branch"><Select value={branch} onChange={event => selectBranch(event.target.value)}>
-      <option value="">All branches</option>{branches.map(city => <option key={city}>{city}</option>)}
-    </Select></Field>
-    <section className="metric-grid demo-metrics" aria-label="Fleet summary">
-      <div className="metric"><span><CarFront size={17} aria-hidden="true" />Fleet vehicles</span><strong>{selectedFleet.length}</strong></div>
-      <div className="metric"><span><ShieldCheck size={17} aria-hidden="true" />In use</span><strong>{rows.filter(item => item.status === 'Picked up').length}</strong></div>
-      <div className="metric"><span><ClipboardList size={17} aria-hidden="true" />Upcoming</span><strong>{rows.filter(item => item.status === 'Confirmed').length}</strong></div>
-      <div className="metric"><span><Wrench size={17} aria-hidden="true" />Pending review</span><strong>{rows.filter(item => item.status === 'Pending').length}</strong></div>
+    <section className="portfolio-staff-hero">
+      <div><p className="portfolio-kicker"><ClipboardList size={16} aria-hidden="true" /> Operations</p><h1>Staff dashboard</h1><p>Review the sample fleet and reservations by branch.</p></div>
+      <BranchField label="Branch" value={branch} change={selectBranch} />
     </section>
-    <section className="surface stack" aria-label="Sample reservations">
-      <h2>Sample reservations</h2>
-      <div className="account-entries">{rows.map(row => <article className="demo-booking" key={row.reference}>
+    <section className="portfolio-metrics" aria-label="Fleet summary">
+      {metrics.map(({ label, value, Icon }) => <div className="portfolio-panel portfolio-metric" key={label}>
+        <span><Icon size={17} aria-hidden="true" />{label}</span><strong>{value}</strong>
+      </div>)}
+    </section>
+    <section className="portfolio-panel portfolio-activity" aria-labelledby="portfolio-bookings-title">
+      <div className="portfolio-heading-row"><h2 id="portfolio-bookings-title">Reservations</h2><p role="status">{rows.length} in this view</p></div>
+      <ul className="portfolio-bookings">{rows.map(row => <li key={row.reference}>
         <div><strong>{row.vehicle.name}</strong><small>{row.reference} · {row.vehicle.branch}</small></div>
-        <span>{row.status}</span>
-      </article>)}</div>
+        <span className="portfolio-booking-date"><CalendarDays size={16} aria-hidden="true" />{dateLabel(row.start)} – {dateLabel(row.end)}</span>
+        <span className={'portfolio-status portfolio-status-' + row.status.toLowerCase().replaceAll(' ', '-')}>{row.status}</span>
+      </li>)}</ul>
     </section>
   </>
 }
 
 function Missing() {
-  return <div className="page-heading"><h1>Page unavailable</h1><Link to="/">Browse demo vehicles</Link></div>
+  return <div className="portfolio-panel"><h1>Page unavailable</h1><Link to="/">Browse demo vehicles</Link></div>
 }
 
 function Demo() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const [bookings, setBookings] = useState(loadBookings)
   useEffect(() => {
-    const main = document.getElementById('demo-main')
-    main?.focus({ preventScroll: true })
+    document.getElementById('demo-main')?.focus({ preventScroll: true })
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [pathname])
-  return <>
-    <header className="demo-header"><div className="wrap">
-      <Link to="/" className="demo-brand"><img src={assets + 'autosphere.svg'} width="32" height="32" alt="" />AutoSphere</Link>
-      <nav aria-label="Demo navigation"><NavLink to="/" end>Browse vehicles</NavLink><NavLink to="/staff">Staff dashboard</NavLink></nav>
+  useEffect(() => {
+    try { sessionStorage.setItem(storageKey, JSON.stringify(bookings)) } catch { /* The current page can keep the demo state. */ }
+  }, [bookings])
+
+  function reserve(vehicle: Vehicle, dates: Dates): Booking {
+    const booking: Booking = { ...dates, slug: vehicle.slug, reference: 'DEMO-' + (104 + bookings.length), status: 'Pending' }
+    setBookings(current => [...current, booking])
+    return booking
+  }
+
+  return <div className="portfolio-app">
+    <header className="portfolio-header"><div className="wrap">
+      <Link to="/" className="portfolio-brand">
+        <img src={assets + 'autosphere.svg'} width="36" height="36" alt="" />AutoSphere
+        <span className="portfolio-demo-tag">Demo</span>
+      </Link>
+      <nav aria-label="Demo navigation">
+        <NavLink to="/" end><CarFront size={17} aria-hidden="true" /> Browse vehicles</NavLink>
+        <NavLink to="/staff"><ClipboardList size={17} aria-hidden="true" /> Staff dashboard</NavLink>
+      </nav>
     </div></header>
-    <main className="wrap demo-main stack" id="demo-main" tabIndex={-1}>
-      <p className="demo-note">Portfolio demo with fictional vehicles and bookings.</p>
+    <main className="wrap portfolio-main" id="demo-main" tabIndex={-1}>
       <Routes>
-        <Route index element={<Fleet />} />
-        <Route path="vehicle/:slug" element={<RentalQuote key={pathname} />} />
-        <Route path="staff" element={<StaffPreview />} />
+        <Route index element={<Fleet key={search} />} />
+        <Route path="vehicle/:slug" element={<RentalQuote key={pathname + search} reserve={reserve} />} />
+        <Route path="staff" element={<StaffPreview bookings={bookings} />} />
         <Route path="*" element={<Missing />} />
       </Routes>
     </main>
-    <footer className="wrap demo-footer"><a href="https://github.com/walidchy/AutoSphere">Source code and full-app setup</a></footer>
-  </>
+    <footer className="portfolio-footer"><div className="wrap">
+      <p>Portfolio demo with fictional data. Reservations stay in this browser tab.</p>
+      <a href="https://github.com/walidchy/AutoSphere">Source code and full-app setup <ArrowRight size={15} aria-hidden="true" /></a>
+    </div></footer>
+  </div>
 }
 
 createRoot(document.getElementById('root')!).render(
