@@ -2,7 +2,7 @@
 
 **Vehicle rental, sales, and fleet operations in one application.** AutoSphere pairs a public marketplace and customer portal with a branch-scoped staff workspace. It uses React and TypeScript, a Laravel API, and PostgreSQL to coordinate real vehicle availability.
 
-[Quick start](#quick-start) · [Demo accounts](#demo-accounts) · [Screenshots](#screenshots) · [Implementation report](docs/FINAL_REPORT.md) · [Portfolio entry](https://walid-chyboub.vercel.app/#autosphere)
+[Live demo](https://walidchy.github.io/AutoSphere/) · [Quick start](#quick-start) · [Demo accounts](#demo-accounts) · [Screenshots](#screenshots) · [Implementation report](docs/FINAL_REPORT.md) · [Portfolio entry](https://walidchyboub.com/#autosphere)
 
 ![AutoSphere homepage with a vehicle search and branch selection](docs/screenshots/homepage.png)
 
@@ -17,6 +17,8 @@
 | Customer portal | Booking and payment history, private documents, notifications, support, and account preferences |
 
 AutoSphere is available as a local portfolio demo with **54 sample vehicles across three fictional branches**. The interface includes English, French, and Arabic flows with Arabic RTL layouts. The [implementation report](docs/FINAL_REPORT.md) tracks coverage and remaining production work.
+
+The public preview uses a smaller fictional fleet. Pick a vehicle and rental dates for a sample quote, or open the read-only staff dashboard to see reservations by branch. The GitHub Pages workflow publishes the preview. Run `npm run build:demo` from `frontend` to build the same site locally.
 
 Rental and sales results can be shared by URL. Applying filters keeps any linked year, seat count, minimum price, and mileage limit. **Clear filters** resets the search.
 
