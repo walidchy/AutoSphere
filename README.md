@@ -32,8 +32,26 @@ Rental and sales results can be shared by URL. Applying filters keeps any linked
 
 **Requirements** are PHP 8.2 or later with PDO PostgreSQL and GD with WebP support, Composer, PostgreSQL, and Node.js. This checkout is verified with PostgreSQL 18 and Node.js 26. PHP EXIF support preserves orientation in camera JPEG uploads. [PHP GD installation](https://www.php.net/manual/en/image.installation.php)
 
-1. Create a PostgreSQL development role and an empty database named `autosphere_demo` owned by that role. The migration uses PostgreSQL’s `btree_gist` extension.
-2. Copy `backend/.env.example` to `backend/.env`. Set the database connection, `AUTOSPHERE_DEMO=true`, and a local `AUTOSPHERE_DEMO_PASSWORD` of at least 12 characters.
+Clone the project and check the PHP CLI before installing dependencies.
+
+```sh
+git clone https://github.com/walidchy/AutoSphere.git
+cd AutoSphere
+php --ri pdo_pgsql
+php --ri gd
+```
+
+Check that GD lists WebP support. If an extension is missing, run `php --ini` to find the CLI configuration. The media tests need GD even when the web server has its own PHP configuration.
+
+1. Connect to PostgreSQL as a database administrator. On a fresh development instance, the following `psql` commands create the role and database named in the environment template. Skip any object that already exists. The migrations need the PostgreSQL `btree_gist` extension.
+
+   ```sql
+   CREATE ROLE autosphere LOGIN;
+   \password autosphere
+   CREATE DATABASE autosphere_demo OWNER autosphere;
+   ```
+
+2. Copy `backend/.env.example` to `backend/.env`. Set `DB_PASSWORD` to the role password, verify the other `DB_*` settings, `AUTOSPHERE_DEMO=true`, and a local `AUTOSPHERE_DEMO_PASSWORD` of at least 12 characters.
 3. From the repository root, install and seed the application.
 
    ```sh
