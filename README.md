@@ -111,6 +111,12 @@ php -d ('upload_tmp_dir=' + $uploadDir.FullName) -d display_errors=0 -S 127.0.0.
 
 </details>
 
+## Check booking capacity
+
+Run the Laravel suite against a disposable PostgreSQL database with `btree_gist` available. A passing frontend suite only checks the client. The [CI configuration](.github/workflows/check.yml) shows the separate API and frontend jobs. Keep payment credentials out of local booking exercises.
+
+[Fleet inventory](https://walidchyboub.com/projects/autosphere/#screen/6)
+
 ## Development and verification
 
 | Directory | Purpose | Checks |
