@@ -2,9 +2,15 @@
 
 **Vehicle rental, sales, and fleet operations in one application.** AutoSphere pairs a public marketplace and customer portal with a branch-scoped staff workspace. It uses React and TypeScript, a Laravel API, and PostgreSQL to coordinate real vehicle availability.
 
-[Quick start](#quick-start) · [Demo accounts](#demo-accounts) · [Screenshots](#screenshots) · [Implementation report](docs/FINAL_REPORT.md) · [Portfolio entry](https://walidchyboub.com/#autosphere)
+[Quick start](#quick-start) · [Demo accounts](#demo-accounts) · [Screenshots](#screenshots) · [Implementation report](docs/FINAL_REPORT.md) · [Portfolio entry](https://walidchyboub.com/projects/autosphere/)
 
 ![AutoSphere homepage with a vehicle search and branch selection](docs/screenshots/homepage.png)
+
+## Review a rental
+
+Start with a branch and date range. Compare the catalog with the quote at booking review, then inspect reservations in the customer view. Staff can check the corresponding fleet at their branch.
+
+![Vehicle reservation review](docs/screenshots/booking-review.png)
 
 ## Explore the application
 
