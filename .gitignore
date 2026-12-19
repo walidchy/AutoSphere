@@ -12,3 +12,13 @@ test-results/
 *.log
 *.pem
 *.key
+
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.dump
+*.p12
+*.tsbuildinfo
+.phpunit.result.cache
+.phpunit.cache/
+blob-report/
