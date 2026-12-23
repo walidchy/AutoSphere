@@ -3,7 +3,7 @@ import { GitCompareArrows, Globe, Heart, Menu, Moon, Sun, UserRound, X } from 'l
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { AccountHome, AccountShell, BookingsList, BookingView, CustomerSales, roles } from './Account'
 import { Catalog, Compare, Home, Saved } from './Marketplace'
-import { StaffCalendar, StaffCustomers, StaffDashboard, StaffSales, StaffShell, RoleGate } from './Staff'
+import { StaffCalendar, StaffCustomers, StaffSales, StaffShell, RoleGate } from './Staff'
 import { useLocale } from './locale'
 import { useShortlist } from './shortlist'
 import { useMeta, useSession } from './api'
@@ -13,7 +13,9 @@ import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { useCommerceCopy } from './commerceCopy'
 import { Profile, SupportList, SupportView } from './Support'
 import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
+import { Logo } from './Logo'
 
+const StaffDashboard = lazy(() => import('./StaffDashboard'))
 const StaffFinance = lazy(() => import('./StaffFinance'))
 const Inbox = lazy(() => import('./AccountInbox'))
 const VehicleDetail = lazy(() => import('./VehicleDetail').then(module => ({ default: module.VehicleDetail })))
@@ -33,7 +35,7 @@ const StaffSite = lazy(() => import('./StaffForms').then(module => ({ default: m
 const NewStaffBooking = lazy(() => import('./StaffForms').then(module => ({ default: module.NewStaffBooking })))
 
 function Brand() {
-  return <Link to="/" className="brand" aria-label="AutoSphere home"><img src="/autosphere.svg" alt="" width={34} height={34} /><strong>Auto<span>Sphere</span></strong></Link>
+  return <Link to="/" className="brand" aria-label="AutoSphere home"><Logo /><strong>Auto<span>Sphere</span></strong></Link>
 }
 
 function Header() {
@@ -90,12 +92,24 @@ function Header() {
 function Footer() {
   const { t } = useLocale()
   const { data: meta } = useMeta()
-  return <footer className="site-footer"><div className="wrap">
+  return <footer className="site-footer"><span className="lightbar" /><div className="wrap">
     <div className="footer-top"><div><Brand /><p>Vehicle rental and sales across Morocco.</p></div>
       <nav aria-label="Footer"><Link to="/rent">{t.rent}</Link><Link to="/buy">{t.buy}</Link><Link to="/guides">{t.guides}</Link><Link to="/#locations">{t.locations}</Link><Link to="/#support">{t.support}</Link></nav>
       <div className="footer-branches">{meta?.branches.map(branch => <Link to={'/rent?branch=' + branch.id} key={branch.id}>{branch.city}</Link>)}</div>
     </div><div className="footer-bottom"><span>© {new Date().getFullYear()} AutoSphere</span>{meta?.demo && <span>{t.demo} · Business and customer records are fictional.</span>}</div>
   </div></footer>
+}
+
+/** The opening screen leaves once the first page and its lettering are ready. */
+function useIgnition() {
+  useEffect(() => {
+    const screen = document.getElementById('ignition')
+    if (!screen) return
+    let alive = true
+    const leave = () => { if (alive) screen.classList.add('done') }
+    void Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 1500))]).then(() => setTimeout(leave, 250))
+    return () => { alive = false }
+  }, [])
 }
 
 function ScrollOnRoute() {
@@ -108,6 +122,7 @@ function ScrollOnRoute() {
 }
 
 export function App() {
+  useIgnition()
   return <><a className="skip-link" href="#main-content">Skip to content</a><Header /><ScrollOnRoute />
     <div id="main-content" tabIndex={-1}><RouteErrorBoundary><Suspense fallback={<main className="wrap page-standard"><Loading /></main>}><Routes>
       <Route index element={<main><Home /></main>} />
