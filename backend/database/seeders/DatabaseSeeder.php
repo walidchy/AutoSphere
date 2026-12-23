@@ -97,9 +97,12 @@ class DatabaseSeeder extends Seeder
                     'snapshot' => json_encode([...$price, 'late_charge' => 0, 'mileage_charge' => 0, 'balance_at_issue' => 0,
                         'customer' => $customer->name, 'business' => config('autosphere.name'), 'vehicle' => $vehicle->brand.' '.$vehicle->model,
                         'pickup' => $start, 'return' => $end], JSON_THROW_ON_ERROR), 'created_at' => $end]);
-                if ($i === 0) {
+                // Sample opinions, marked as synthetic wherever the site shows them.
+                $sample = [0 => [4, 'The pickup details were easy to find from the reservation.'], 1 => [5, 'The roof tent was explained at pickup and the tyres were ready for the track.'],
+                    4 => [4, 'Small, clean and easy to park. The quote matched what I paid.']][$i] ?? null;
+                if ($sample) {
                     DB::table('reviews')->insert(['booking_id' => $booking->id, 'user_id' => $customer->id, 'vehicle_id' => $vehicle->id,
-                        'branch_id' => $vehicle->branch_id, 'rating' => 4, 'body' => 'The pickup details were easy to find from the reservation.',
+                        'branch_id' => $vehicle->branch_id, 'rating' => $sample[0], 'body' => $sample[1],
                         'status' => 'approved', 'demo' => true, 'created_at' => $end, 'updated_at' => $end]);
                 }
             }
@@ -231,8 +234,9 @@ class DatabaseSeeder extends Seeder
             $pay($booking, 'rental_payment', $price['total'], $start);
             $pay($booking, 'deposit_collection', $price['deposit'], $start);
         }
-        // confirmed for the next days: [vehicle, days until pickup, length]
-        foreach ([[21, 1, 3], [22, 1, 2], [31, 2, 2], [33, 2, 5], [37, 3, 2], [39, 3, 1], [40, 4, 3], [41, 4, 6], [42, 5, 2], [45, 5, 4], [47, 6, 1], [50, 6, 2], [52, 6, 7]] as [$index, $until, $length]) {
+        // confirmed for the next days: [vehicle, days until pickup, length]. The Porsche in
+        // Marrakech stays free, so that a one-way rental can always be tried.
+        foreach ([[21, 1, 3], [22, 1, 2], [31, 2, 2], [33, 2, 5], [37, 3, 2], [39, 3, 1], [19, 4, 3], [41, 4, 6], [42, 5, 2], [45, 5, 4], [47, 6, 1], [50, 6, 2], [52, 6, 7]] as [$index, $until, $length]) {
             $start = $now->addDays($until)->setTime(9 + $index % 9, 0);
             [$booking] = $reserve($index, $start, $start->addDays($length), $until === 1 ? 'ready_for_pickup' : 'confirmed', $index % 5 === 1 ? $branches[($index + 2) % 3] : null);
             $allocate($booking, 'rental');
