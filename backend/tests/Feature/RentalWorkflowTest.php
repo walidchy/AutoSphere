@@ -66,7 +66,8 @@ class RentalWorkflowTest extends TestCase
 
     public function test_operations_dashboard_filters_scheduled_events_by_branch_category_and_business_date(): void
     {
-        config(['autosphere.timezone' => 'Africa/Casablanca']);
+        // An hour ahead of UTC all year. Casablanca itself has stayed on UTC since 20 September 2026.
+        config(['autosphere.timezone' => 'Africa/Lagos']);
         $booking = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $this->rental())->assertCreated()->json('id');
         $endpoint = '/api/v1/staff/dashboard';
         $this->getJson($endpoint)->assertForbidden();
@@ -88,6 +89,37 @@ class RentalWorkflowTest extends TestCase
         $this->actingAs($this->otherBranchAgent)->getJson($endpoint.'?branch='.$this->vehicle->branch_id)->assertForbidden();
         $this->getJson($endpoint.'?from=2027-05-11&to=2027-05-11')->assertOk()
             ->assertJsonPath('metrics.fleet', 0)->assertJsonPath('metrics.pickups', 0)->assertJsonPath('metrics.returns', 1);
+    }
+
+    public function test_operations_dashboard_reports_each_day_each_branch_and_the_next_handovers(): void
+    {
+        config(['autosphere.timezone' => 'Africa/Lagos']);
+        $endpoint = '/api/v1/staff/dashboard';
+        $booking = $this->actingAs($this->customer)->postJson('/api/v1/customer/bookings', $this->rental())->assertCreated()->json('id');
+        $this->actingAs($this->owner)->getJson($endpoint)->assertOk()->assertJsonCount(0, 'handovers');
+        $this->postJson('/api/v1/staff/bookings/'.$booking.'/transition', ['status' => 'confirmed'])->assertOk();
+
+        $report = $this->getJson($endpoint)->assertOk()->json();
+        $this->assertSame(1, array_sum(array_column($report['schedule'], 'pickups')));
+        $this->assertSame($report['metrics']['returns'], array_sum(array_column($report['schedule'], 'returns')));
+        $this->assertContains(count($report['schedule']), [7, 8]);
+        $branch = collect($report['branches'])->firstWhere('id', $this->vehicle->branch_id);
+        $this->assertSame([1, 1, 0], [$branch['fleet'], $branch['available'], $branch['rented']]);
+        $this->assertSame($report['metrics']['fleet'], array_sum(array_column($report['categories'], 'fleet')));
+        $this->assertSame(['pickup', $booking, $this->vehicle->branch_id],
+            [$report['handovers'][0]['kind'], $report['handovers'][0]['booking'], $report['handovers'][0]['branch_id']]);
+
+        // the day follows the business clock, and quiet days are listed with zeros
+        Booking::findOrFail($booking)->update(['starts_at' => CarbonImmutable::parse('2027-05-09 23:30 UTC'), 'ends_at' => CarbonImmutable::parse('2027-05-12 09:00 UTC')]);
+        $this->getJson($endpoint.'?from=2027-05-09&to=2027-05-12')->assertOk()->assertJsonCount(4, 'schedule')
+            ->assertJsonPath('schedule.0', ['date' => '2027-05-09', 'pickups' => 0, 'returns' => 0])
+            ->assertJsonPath('schedule.1', ['date' => '2027-05-10', 'pickups' => 1, 'returns' => 0])
+            ->assertJsonPath('schedule.3.returns', 1);
+        $this->getJson($endpoint.'?from=2027-01-01&to=2027-12-31')->assertOk()->assertJsonCount(0, 'schedule')->assertJsonPath('metrics.pickups', 1);
+
+        // staff who cannot open reservations do not see them here either
+        $editor = User::factory()->create(['role' => 'content_manager', 'branch_id' => $this->vehicle->branch_id]);
+        $this->actingAs($editor)->getJson($endpoint)->assertOk()->assertJsonCount(0, 'handovers');
     }
 
     public function test_prices_use_weekly_pack_and_category_options(): void
