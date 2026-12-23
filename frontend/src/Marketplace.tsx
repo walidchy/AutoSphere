@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Bike, CalendarDays, Car, CarFront, ClipboardCheck, Fuel, Gauge, GitCompareArrows, Grid2X2, Headphones, Heart, KeyRound, List, MapPin, Search, ShieldCheck, SlidersHorizontal, Users, X, Zap } from 'lucide-react'
+import { ArrowRight, CalendarDays, Car, CarFront, ClipboardCheck, Cog, Fuel, GitCompareArrows, Grid2X2, Headphones, Heart, KeyRound, List, MapPin, Search, ShieldCheck, SlidersHorizontal, Users, X, Zap } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useMeta } from './api'
 import { PublishedReviews, useFaqs } from './Content'
 import { useLocale } from './locale'
 import { useCommerceCopy } from './commerceCopy'
 import { useToast } from './Toast'
+import { Showroom } from './Showroom'
+import { fleetPhoto, studio, typePhotos } from './photos'
 import { readVehicles, useShortlist } from './shortlist'
 import type { Meta, Page, Vehicle } from './types'
 import { ErrorBox, Field, money, Paging, Select } from './ui'
@@ -33,9 +35,11 @@ function invalidRentalDate(filters: URLSearchParams) {
 
 function VehicleImage({ vehicle }: { vehicle: Vehicle }) {
   const label = useCommerceCopy()
-  return vehicle.image
-    ? <img loading="lazy" src={vehicle.image} alt={vehicle.image_alt || (vehicle.brand + ' ' + vehicle.model)} />
-    : <div className="vehicle-placeholder"><CarFront size={42} strokeWidth={1.2} /><span>{label('photo')}</span></div>
+  const photo = fleetPhoto(vehicle.image)
+  if (!vehicle.image) return <div className="vehicle-placeholder"><CarFront size={42} strokeWidth={1.2} /><span>{label('photo')}</span></div>
+  return <img loading="lazy" className={photo ? 'studio' : undefined} src={photo?.small ?? vehicle.image}
+    srcSet={photo ? photo.small + ' 600w, ' + photo.large + ' 1200w' : undefined} sizes="(max-width: 700px) 92vw, (max-width: 1080px) 46vw, 420px"
+    alt={vehicle.image_alt || (vehicle.brand + ' ' + vehicle.model)} />
 }
 
 function FleetSkeleton({ count = 3 }: { count?: number }) {
@@ -62,7 +66,7 @@ export function VehicleCard({ vehicle, mode = 'rent', search = '', meta }: { veh
   const daily = mode === 'rent' && !!vehicle.daily_rate
   return <article className="vehicle-card">
     <div className="vehicle-image">
-      <Link to={'/vehicle/' + vehicle.slug + search} aria-label={'View ' + vehicle.brand + ' ' + vehicle.model}><VehicleImage vehicle={vehicle} /></Link>
+      <Link to={'/vehicle/' + vehicle.slug + search} aria-label={'View ' + vehicle.brand + ' ' + vehicle.model}><span className="lightbar" /><VehicleImage vehicle={vehicle} /></Link>
       {category && <span className="image-category">{category}</span>}
       <button title={t.saved} aria-label={isSaved ? 'Remove from favorites' : 'Save to favorites'} aria-pressed={isSaved} className="icon-button save-button" disabled={saving}
         onClick={async () => { setSaving(true); setError(undefined); try { await toggleSaved(vehicle); toast(label(isSaved ? 'removed' : 'saved')) } catch (failure) { setError(failure) } finally { setSaving(false) } }}>
@@ -72,11 +76,12 @@ export function VehicleCard({ vehicle, mode = 'rent', search = '', meta }: { veh
     <div className="vehicle-copy">
       <div className="vehicle-meta"><span><MapPin size={14} /> {branch || 'Agency pickup'}</span><span>{vehicle.year}</span></div>
       <h3><Link to={'/vehicle/' + vehicle.slug + search}>{vehicle.brand} {vehicle.model}</Link></h3>
-      <div className="spec-row">{vehicle.transmission && <span><Gauge size={15} />{vehicle.transmission}</span>}
-        {vehicle.fuel && <span><Fuel size={15} />{vehicle.fuel}</span>}{vehicle.seats && <span><Users size={15} />{vehicle.seats} seats</span>}</div>
+      <div className="spec-row">{vehicle.transmission && <span><Cog size={16} />{vehicle.transmission}</span>}
+        {vehicle.fuel && <span>{vehicle.fuel === 'Electric' ? <Zap size={16} /> : <Fuel size={16} />}{vehicle.fuel}</span>}{vehicle.seats && <span><Users size={16} />{vehicle.seats} seats</span>}</div>
       <div className="vehicle-price"><div>{rate ? <><strong>{money(rate, meta?.currency)}</strong>{daily && <small> / day</small>}</> : <small>Enquire for pricing</small>}</div>
-        <button className="icon-button" aria-label={isCompared ? 'Remove from comparison' : 'Add to comparison'} aria-pressed={isCompared} title={t.compare}
-          onClick={() => { toggleCompared(vehicle); toast(label(isCompared ? 'compareRemove' : 'compared')) }}><GitCompareArrows size={18} /></button></div>
+        <div className="card-actions"><button className="icon-button" aria-label={isCompared ? 'Remove from comparison' : 'Add to comparison'} aria-pressed={isCompared} title={t.compare}
+          onClick={() => { toggleCompared(vehicle); toast(label(isCompared ? 'compareRemove' : 'compared')) }}><GitCompareArrows size={18} /></button>
+          <Link className="card-go" to={'/vehicle/' + vehicle.slug + search} tabIndex={-1} aria-hidden="true"><ArrowRight size={19} /></Link></div></div>
       <ErrorBox error={error} />
     </div>
   </article>
@@ -183,11 +188,14 @@ export function Home() {
   const [recent] = useState(() => readVehicles('autosphere.recent').slice(0, 3))
   const featured = useQuery({
     queryKey: ['catalog', 'featured', mode],
-    queryFn: () => api<Page<Vehicle>>('/catalog?mode=' + mode + '&featured=1&per_page=3'),
+    queryFn: () => api<Page<Vehicle>>('/catalog?mode=' + mode + '&featured=1&per_page=6'),
   })
+  const stage = useQuery({ queryKey: ['catalog', 'featured', 'rent'], queryFn: () => api<Page<Vehicle>>('/catalog?mode=rent&featured=1&per_page=6') })
   const content = meta?.homepage
   const title = (locale === 'en' && content?.title) || t.headline
   const journey = homeJourney[locale]
+  // The road runs from the northern branch to the southern one.
+  const northToSouth = [...(meta?.branches ?? [])].sort((a, b) => Number(b.latitude ?? 0) - Number(a.latitude ?? 0))
   const newsletter = useMutation({ mutationFn: (email: string) => api('/newsletter', { method: 'POST', body: { email } }) })
   const questions = faqs.data?.length ? faqs.data.map(item => [item.content.title, item.content.body]) :
     [['When is my rental confirmed?', 'After you submit a request, your branch reviews it. Follow the status and pickup information in your account.'],
@@ -197,16 +205,16 @@ export function Home() {
     <section className="hero">
       <div className="wrap hero-inner">
         <div className="hero-content">
-          <p className="eyebrow">{journey.location}</p>
+          <p className="eyebrow"><span />{journey.location}</p>
           <h1>{title === 'The road is yours.' ? <>The road<br />is <em>yours.</em></> : title}</h1>
           <p className="hero-subtitle">{(locale === 'en' && content?.subtitle) || t.subtitle}</p>
           <div className="hero-actions"><Link to="/rent" className="button primary"><CarFront size={19} />{t.fleet}</Link>
             <Link to="/buy" className="button hero-secondary">{journey.discover}</Link></div>
         </div>
-        <div className="hero-caption"><span /> <bdi>Porsche 718 Spyder</bdi> · {journey.photography}</div>
-        <SearchPanel meta={meta} />
+        <Showroom vehicles={stage.data?.data ?? []} meta={meta} />
       </div>
     </section>
+    <div className="wrap"><SearchPanel meta={meta} /></div>
     <div className="trust">
       <div className="wrap trust-grid">
         <div><MapPin /><span><strong>Local pickup</strong><small>Find a branch near you</small></span></div>
@@ -220,33 +228,33 @@ export function Home() {
         <div><p className="eyebrow"><span />{t.featured}</p><h2>{content?.collection_heading || 'Find your next drive.'}</h2></div>
         <div className="segmented"><button className={mode === 'rent' ? 'selected' : ''} aria-pressed={mode === 'rent'} onClick={() => setMode('rent')}>{t.rent}</button><button className={mode === 'buy' ? 'selected' : ''} aria-pressed={mode === 'buy'} onClick={() => setMode('buy')}>{t.buy}</button></div>
       </div>
-      {featured.isError ? <ErrorBox error={featured.error} /> : featured.isPending ? <FleetSkeleton /> :
+      {featured.isError ? <ErrorBox error={featured.error} /> : featured.isPending ? <FleetSkeleton count={6} /> :
         featured.data.data.length ? <div className="vehicle-grid">{featured.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} />)}</div> :
           <div className="empty">The featured collection is being updated.</div>}
-      <div className="section-actions"><Link className="button outline" to={'/' + mode}>View {mode === 'rent' ? 'all rentals' : 'vehicles for sale'}</Link>{meta?.demo && <small>{t.demo} · Vehicle photos are illustrative.</small>}</div>
+      <div className="section-actions"><Link className="button outline" to={'/' + mode}>View {mode === 'rent' ? 'all rentals' : 'vehicles for sale'}</Link>{meta?.demo && <small>{t.demo} · {journey.photography}.</small>}</div>
     </section>
     <section className="home-journey">
       <div className="wrap home-section">
         <div className="section-head"><h2>{journey.title}</h2><Link className="button outline" to="/guides">{journey.guide}</Link></div>
         <ol>{journey.steps.map(([heading, description], index) => {
           const Icon = journeyIcons[index]
-          return <li key={heading}><span className="journey-icon"><Icon size={24} aria-hidden="true" /></span><div><h3>{heading}</h3><p>{description}</p></div></li>
+          return <li key={heading}><span className="journey-stone" aria-hidden="true"><Icon size={24} />{index + 1}</span><div><h3>{heading}</h3><p>{description}</p></div></li>
         })}</ol>
       </div>
     </section>
     {meta && <section className="category-band">
-      <div className="wrap home-section"><div className="section-head"><div><p className="eyebrow"><span />BROWSE BY CATEGORY</p><h2>Every kind of journey.</h2></div><Link className="button outline" to="/rent">View all categories</Link></div>
-        <div className="category-grid">{meta.categories.filter(category => ['sports', 'suv', 'electric', 'economy', 'bicycles', 'luxury'].includes(category.slug)).map(category =>
-          <Link key={category.id} to={'/rent?category=' + category.id}>{category.slug === 'electric' ? <Zap /> : category.slug === 'bicycles' ? <Bike /> : <CarFront />}<strong>{category.name}</strong></Link>)}</div>
+      <div className="wrap home-section"><div className="section-head"><div><h2>Every kind of journey.</h2></div><Link className="button outline" to="/rent">View all categories</Link></div>
+        <div className="category-grid">{meta.categories.filter(category => typePhotos[category.slug] && category.slug !== 'utility').map(category =>
+          <Link key={category.id} to={'/rent?category=' + category.id}><strong>{category.name}</strong><img src={studio(typePhotos[category.slug])} alt="" loading="lazy" /></Link>)}</div>
         {!!meta.brands.length && <div className="section-actions brand-links"><strong>Browse by brand</strong>{meta.brands.map(brand => <Link key={brand} to={'/rent?brand=' + encodeURIComponent(brand)}>{brand}</Link>)}</div>}
       </div>
     </section>}
     <section className="wrap home-section" id="locations">
       <div className="location-feature">
-        <img src="/images/atlas.webp" loading="lazy" alt="Winding road through the Atlas Mountains" />
-        <div><p className="eyebrow"><span /> OUR LOCATIONS</p><h2>{content?.story_heading || 'Pick up closer to your plans.'}</h2>
+        <img src="/images/morocco-road.webp" loading="lazy" alt="A road through the hills of Morocco" />
+        <div><p className="eyebrow"><span />{t.locations}</p><h2>{content?.story_heading || 'Pick up closer to your plans.'}</h2>
           <p>{content?.story_body || 'Start from a city that works for you. Browse each branch to see its fleet and pickup details.'}</p>
-          <div className="location-links">{meta?.branches.map(branch => <Link key={branch.id} to={'/rent?branch=' + branch.id}><MapPin size={17} />{branch.city}</Link>)}</div>
+          <div className="location-links">{northToSouth.map(branch => <Link key={branch.id} to={'/rent?branch=' + branch.id}><strong>{branch.city}</strong><small>{branch.name} · {branch.address}</small></Link>)}</div>
         </div>
       </div>
       <AgencyMap meta={meta} />
@@ -256,11 +264,11 @@ export function Home() {
     </div></section>}
     <PublishedReviews />
     <section className="wrap home-section lower-home" id="support">
-      <div><p className="eyebrow"><span /> BOOKING SUPPORT</p><h2>Before you drive.</h2><div className="faq">
+      <div><p className="eyebrow"><span />{t.support}</p><h2>Before you drive.</h2><div className="faq">
         {questions.map(([question, answer]) =>
           <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
       </div></div>
-      <div className="newsletter"><p className="eyebrow"><span /> AUTOSPHERE UPDATES</p><h3>New to the fleet.</h3><p>Sign up for new arrivals and AutoSphere news.</p>
+      <div className="newsletter"><h3>New to the fleet.</h3><p>Sign up for new arrivals and AutoSphere news.</p>
         <form onSubmit={event => { event.preventDefault(); newsletter.mutate(String(new FormData(event.currentTarget).get('email'))) }}>
           <Field label="Email address"><input name="email" type="email" placeholder="you@example.com" required /></Field>
           <button className="button primary" disabled={newsletter.isPending}>Subscribe</button>
@@ -351,12 +359,23 @@ export function Catalog({ mode }: { mode: Mode }) {
   const category = meta?.categories.find(item => String(item.id) === params.get('category'))
   const itinerary = new URLSearchParams([...params].filter(([key]) => ['starts_at', 'ends_at', 'return_branch'].includes(key)))
   const cycle = !!category && /bicycl|bike|scooter/.test(category.slug)
-  return <main className="wrap catalog">
-    <div className={'page-heading catalog-heading catalog-' + mode}><div><p className="eyebrow">{t.featured}</p><h1>{label(mode === 'rent' ? 'rentalHeading' : 'saleHeading')}</h1>
+  const show = category && typePhotos[category.slug] ? typePhotos[category.slug] : mode === 'rent' ? 'land-rover-defender-110' : 'mercedes-benz-g-63'
+  const typeLink = (id?: number) => {
+    const next = new URLSearchParams(params)
+    if (id) next.set('category', String(id)); else next.delete('category')
+    next.delete('page')
+    return '/' + mode + (next.size ? '?' + next : '')
+  }
+  return <main className="catalog">
+    <div className="catalog-head"><div className="wrap page-heading catalog-heading"><span className="lightbar" /><img key={show} src={'/images/fleet/' + show + '.webp'} alt="" /><div><h1>{label(mode === 'rent' ? 'rentalHeading' : 'saleHeading')}</h1>
       <p>{label(mode === 'rent' ? 'rentalIntro' : 'saleIntro')}</p></div>
-      <nav className="catalog-modes" aria-label={t.category}><Link aria-current={mode === 'rent' ? 'page' : undefined} to="/rent">{t.rent}</Link>
+      <nav className="catalog-modes" aria-label={t.rent + ' / ' + t.buy}><Link aria-current={mode === 'rent' ? 'page' : undefined} to="/rent">{t.rent}</Link>
         <Link aria-current={mode === 'buy' ? 'page' : undefined} to="/buy">{t.buy}</Link></nav>
-    </div>
+    </div></div>
+    <div className="wrap">
+    {meta && <nav className="type-rail" aria-label={t.category}><Link to={typeLink()} aria-current={category ? undefined : 'true'}>{t.any}</Link>
+      {meta.categories.filter(item => typePhotos[item.slug]).map(item => <Link key={item.id} to={typeLink(item.id)} aria-current={item.id === category?.id ? 'true' : undefined}>
+        <img src={studio(typePhotos[item.slug])} alt="" loading="lazy" />{item.name}</Link>)}</nav>}
     <div className="catalog-layout">
       <aside id="catalog-filters" className={'filter-panel ' + (filtersOpen ? 'filters-open' : '')} onKeyDown={event => {
         if (event.key === 'Escape' && filtersOpen) closeFilters()
@@ -393,14 +412,14 @@ export function Catalog({ mode }: { mode: Mode }) {
           </div>
         </div>
         {results.isError && <PageState workspace error={results.error} retry={() => { void results.refetch() }} />}
-        {results.isPending ? <FleetSkeleton /> : results.data?.data.length ? <>
+        {results.isPending ? <FleetSkeleton count={6} /> : results.data?.data.length ? <>
           <div className={'vehicle-grid catalog-grid ' + (layout === 'list' ? 'list-layout' : '')}>
             {results.data.data.map(vehicle => <VehicleCard key={vehicle.id} vehicle={vehicle} mode={mode} meta={meta} search={mode === 'buy' ? '?mode=buy' : itinerary.size ? '?' + itinerary : ''} />)}
           </div>
           <Paging current={results.data.current_page} last={results.data.last_page} go={page => update('page', String(page))} />
         </> : !results.isError && <div className="empty"><CarFront size={35} /><h3>{label('noVehicles')}</h3><p>{label('tryFilters')}</p><button className="button outline" onClick={resetFilters}>{label('clear')}</button></div>}
       </section>
-    </div>
+    </div></div>
   </main>
 }
 
