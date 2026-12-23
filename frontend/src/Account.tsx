@@ -14,26 +14,11 @@ import { SalesQuotations } from './SalesQuotations'
 import { SalePayments } from './SalePayments'
 import { TransportPanel } from './RentalTransport'
 import { PageState } from './PageState'
+import { roles } from './roles'
 import { useTransportCopy } from './transportCopy'
 import type { Booking, BookingDetail, Lead, Page, TransportDetails, User } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, Paging, Select, Status } from './ui'
 import { QuoteSummary } from './QuoteSummary'
-
-export const roles = {
-  booking: ['owner', 'branch_manager', 'rental_agent', 'accountant', 'support'],
-  rental: ['owner', 'branch_manager', 'rental_agent'],
-  payment: ['owner', 'branch_manager', 'rental_agent', 'accountant'],
-  finance: ['owner', 'accountant'],
-  expenses: ['owner', 'accountant', 'branch_manager'],
-  fleet: ['owner', 'branch_manager', 'fleet_manager'],
-  media: ['owner', 'branch_manager', 'fleet_manager', 'content_manager'],
-  calendar: ['owner', 'branch_manager', 'fleet_manager', 'rental_agent', 'sales_agent'],
-  sales: ['owner', 'branch_manager', 'sales_agent', 'accountant'],
-  customers: ['owner', 'branch_manager', 'rental_agent', 'support'],
-  site: ['owner', 'content_manager'],
-  owner: ['owner'],
-  support: ['owner', 'branch_manager', 'support'],
-}
 
 export function SignOut() {
   const label = useCommerceCopy()
