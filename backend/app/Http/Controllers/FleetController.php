@@ -56,7 +56,7 @@ class FleetController extends Controller
             'monthly_rate' => 'nullable|integer|min:1|max:100000000', 'sale_price' => 'nullable|integer|min:1|max:1000000000',
             'deposit' => 'required|integer|min:0|max:100000000', 'buffer_minutes' => 'required|integer|min:0|max:1440',
             'published' => 'required|boolean', 'featured' => 'required|boolean',
-            'image' => ['nullable', 'string', 'max:300', 'regex:~^(?:/images/[a-zA-Z0-9._-]+|https://[^\s]+)$~D'],
+            'image' => ['nullable', 'string', 'max:300', 'regex:~^(?:/images/(?:[a-z0-9-]+/)?[a-zA-Z0-9._-]+|https://[^\s]+)$~D'],
             'description' => 'nullable|string|max:4000', 'internal_notes' => 'nullable|string|max:4000',
         ]);
         Access::branch($actor, (int) $data['branch_id']);

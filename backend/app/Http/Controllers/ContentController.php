@@ -73,7 +73,7 @@ class ContentController extends Controller
             'content.title' => 'required|string|max:120',
             'content.summary' => 'nullable|string|max:240',
             'content.body' => 'required|string|max:18000',
-            'content.cover' => ['nullable', 'string', 'max:300', 'regex:~^(?:/images/[a-zA-Z0-9._-]+|https://[^\s]+)$~D'],
+            'content.cover' => ['nullable', 'string', 'max:300', 'regex:~^(?:/images/(?:[a-z0-9-]+/)?[a-zA-Z0-9._-]+|https://[^\s]+)$~D'],
             'content.tags' => 'nullable|string|max:200',
         ]);
         abort_if(!$id && $data['action'] === 'unpublish', 422, 'Only existing content can be unpublished.');

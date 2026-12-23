@@ -11,6 +11,7 @@ use App\Services\Audit;
 use App\Services\Availability;
 use App\Services\BranchAppointments;
 use App\Services\MaintenanceOrders;
+use App\Services\OperationsReport;
 use App\Services\VehicleTransfers;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ use Illuminate\Validation\Rules\Password;
 
 class AdminController extends Controller
 {
-    public function dashboard(Request $request)
+    public function dashboard(Request $request, OperationsReport $report)
     {
         $actor = $request->user();
         Access::staff($actor);
@@ -53,17 +54,20 @@ class AdminController extends Controller
             $pickupStates = [...$pickupStates, 'active_rental', ...$handled];
             $returnStates = [...$returnStates, ...$handled];
         }
+        $available = (clone $vehicles)->where('status', 'available')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('allocations')
+            ->whereColumn('allocations.vehicle_id', 'vehicles.id')->where('starts_at', '<=', $today)->where('ends_at', '>', $today)
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $today)));
+        $pickups = (clone $bookings)->whereIn('status', $pickupStates);
+        $dropoffs = (clone $returns)->whereIn('status', $returnStates);
         $metrics = [
             'fleet' => (clone $vehicles)->whereNotIn('status', ['sold', 'archived'])->count(),
-            'available' => (clone $vehicles)->where('status', 'available')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('allocations')
-                ->whereColumn('allocations.vehicle_id', 'vehicles.id')->where('starts_at', '<=', $today)->where('ends_at', '>', $today)
-                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $today)))->count(),
+            'available' => (clone $available)->count(),
             'rented' => (clone $vehicles)->where('status', 'rented')->count(),
             'maintenance' => (clone $vehicles)->where('status', 'maintenance')->count(),
             'pending' => (clone $bookings)->where('status', 'pending_confirmation')->whereExists(fn ($q) => $q->selectRaw('1')->from('allocations')
                 ->whereColumn('allocations.booking_id', 'bookings.id')->where('expires_at', '>', $today))->count(),
-            'pickups' => (clone $bookings)->whereIn('status', $pickupStates)->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->count(),
-            'returns' => (clone $returns)->whereIn('status', $returnStates)->where('ends_at', '>=', $from)->where('ends_at', '<', $to)->count(),
+            'pickups' => (clone $pickups)->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->count(),
+            'returns' => (clone $dropoffs)->where('ends_at', '>=', $from)->where('ends_at', '<', $to)->count(),
             'overdue' => (clone $bookings)->whereIn('status', ['active_rental', 'overdue'])->where('ends_at', '<', $today)->count(),
             'for_sale' => (clone $vehicles)->listed()->where('sale_price', '>', 0)->where('status', '!=', 'sale_reserved')->count(),
             'sold' => (clone $vehicles)->where('status', 'sold')->count(),
@@ -72,7 +76,12 @@ class AdminController extends Controller
             ->when($dateRange, fn ($q) => $q->where('created_at', '>=', $from)->where('created_at', '<', $to))
             ->when(!in_array($actor->role, ['owner', 'accountant'], true), fn ($q) => $q->where('subject', '!=', 'payment'))
             ->latest()->orderByDesc('id')->limit(10)->get(['action', 'subject', 'subject_id', 'created_at']);
-        return ['metrics' => $metrics, 'activity' => $activity];
+        return ['metrics' => $metrics, 'activity' => $activity,
+            'schedule' => $report->schedule($pickups, $dropoffs, $from, $to),
+            'branches' => $report->fleetBy('branch_id', $vehicles, $available),
+            'categories' => $report->fleetBy('category_id', $vehicles, $available),
+            'handovers' => $report->handovers($actor, (clone $bookings)->whereIn('status', ['confirmed', 'ready_for_pickup']),
+                (clone $returns)->whereIn('status', ['active_rental', 'overdue']))];
     }
 
     public function finance(Request $request)
