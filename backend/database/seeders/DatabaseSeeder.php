@@ -71,37 +71,7 @@ class DatabaseSeeder extends Seeder
                     'created_at' => $now, 'updated_at' => $now]);
             }
 
-            $models = [
-                ['Porsche', '718 Spyder', 'sports', 'Manual', 'Petrol', 2, 185000, 119000000, 'porsche'],
-                ['Land Rover', 'Defender 110', 'suv', 'Manual', 'Diesel', 5, 110000, 49500000, 'defender'],
-                ['BMW', 'M4', 'sports', 'Automatic', 'Petrol', 4, 155000, 78500000, 'bmw'],
-                ['Dacia', 'Sandero', 'economy', 'Manual', 'Petrol', 5, 30000, 12500000, null],
-                ['Renault', 'Clio', 'compact', 'Automatic', 'Petrol', 5, 39000, 15000000, null],
-                ['Tesla', 'Model 3', 'electric', 'Automatic', 'Electric', 5, 88000, 29000000, null],
-                ['Toyota', 'Corolla', 'hybrid', 'Automatic', 'Hybrid', 5, 50000, 24200000, null],
-                ['Giant', 'Escape 3', 'bicycles', null, null, null, 10000, 385000, null],
-                ['Mercedes-Benz', 'E-Class', 'luxury', 'Automatic', 'Diesel', 5, 140000, 59000000, null],
-                ['Peugeot', 'Expert', 'vans', 'Manual', 'Diesel', 3, 65000, 23600000, null],
-                ['Yamaha', 'NMAX', 'scooters', 'Automatic', 'Petrol', 2, 13000, 3100000, null],
-                ['Honda', 'CB500X', 'motorcycles', 'Manual', 'Petrol', 2, 35000, 6500000, null],
-            ];
-            $vehicles = [];
-            for ($i = 0; $i < 54; $i++) {
-                [$brand, $model, $category, $transmission, $fuel, $seats, $rate, $sale, $image] = $models[$i % count($models)];
-                $reference = sprintf('AS-V%03d', $i + 1);
-                $vehicles[] = Vehicle::create([
-                    'branch_id' => $branches[$i % 3], 'category_id' => $categories[$category], 'reference' => $reference,
-                    'slug' => Str::slug($brand.' '.$model.' '.$reference), 'brand' => $brand, 'model' => $model,
-                    'year' => $i === 1 ? 2015 : 2022 + $i % 4, 'condition' => $i % 5 === 4 ? 'new' : 'used',
-                    'transmission' => $transmission, 'fuel' => $fuel, 'seats' => $seats, 'mileage' => $i % 5 === 4 ? 15 : 5800 + $i * 567,
-                    'daily_rate' => $i % 8 === 7 ? null : $rate, 'weekly_rate' => $rate * 6, 'monthly_rate' => $rate * 23,
-                    'hourly_rate' => $category === 'bicycles' && $i % 8 !== 7 ? 2000 : null,
-                    'sale_price' => $i % 7 === 6 ? null : $sale, 'deposit' => $rate * 2, 'buffer_minutes' => $i < 3 ? 60 : 0,
-                    'status' => 'available', 'published' => true, 'featured' => $i < 3,
-                    'image' => $image ? '/images/'.$image.'.webp' : null,
-                    'description' => $brand.' '.$model.' in the AutoSphere demonstration fleet. Inquire with the branch to review specifications and pickup details.',
-                ]);
-            }
+            $vehicles = $this->seedFleet($branches, $categories);
 
             $customer = $accounts['customer'];
             $actor = $accounts['owner'];
@@ -133,6 +103,7 @@ class DatabaseSeeder extends Seeder
                         'status' => 'approved', 'demo' => true, 'created_at' => $end, 'updated_at' => $end]);
                 }
             }
+            $this->seedOperations($vehicles, $branches, $accounts);
             foreach ([0, 1, 2] as $index) {
                 $vehicle = $vehicles[$index];
                 $start = CarbonImmutable::now()->addDays($index + 2)->setTime(10, 0);
@@ -177,6 +148,155 @@ class DatabaseSeeder extends Seeder
                 ['key' => 'demo_initialized', 'published' => '{}', 'created_at' => $now, 'updated_at' => $now],
             ]);
         });
+    }
+
+    /** Fifty-four vehicles: every model of the fleet file, spread over the three branches. */
+    private function seedFleet(array $branches, array $categories): array
+    {
+        $models = require __DIR__.'/data/fleet.php';
+        $vehicles = [];
+        for ($i = 0; $i < 54; $i++) {
+            $spec = $models[$i % count($models)];
+            $copy = intdiv($i, count($models));
+            $year = $spec['year'] + $copy;
+            $new = $copy > 0 && $year >= 2024;
+            $reference = sprintf('AS-V%03d', $i + 1);
+            $saleOnly = $i % 9 === 8 && $i !== 53;
+            $vehicles[] = Vehicle::create([
+                'branch_id' => $branches[$i % 3], 'category_id' => $categories[$spec['category']], 'reference' => $reference,
+                'slug' => Str::slug($spec['brand'].' '.$spec['model'].' '.$reference), 'brand' => $spec['brand'], 'model' => $spec['model'],
+                'year' => $year, 'condition' => $new ? 'new' : 'used',
+                'transmission' => $spec['transmission'], 'fuel' => $spec['fuel'], 'seats' => $spec['seats'],
+                'mileage' => $spec['mileage'] === 0 ? 0 : ($new ? 15 : $spec['mileage'] + $copy * 4150),
+                'daily_rate' => $saleOnly ? null : $spec['rate'], 'weekly_rate' => $spec['rate'] * 6, 'monthly_rate' => $spec['rate'] * 23,
+                'hourly_rate' => $spec['category'] === 'bicycles' && !$saleOnly ? 2000 : null,
+                'sale_price' => $i % 7 === 6 ? null : $spec['sale'], 'deposit' => $spec['rate'] * 2, 'buffer_minutes' => $i < 3 ? 60 : 0,
+                'status' => 'available', 'published' => true, 'featured' => in_array($i, [0, 1, 2, 5, 12, 14], true),
+                'image' => '/images/fleet/'.$spec['photo'].'.webp', 'description' => $spec['description'],
+            ]);
+        }
+
+        return $vehicles;
+    }
+
+    /**
+     * A working week at the three branches, so the dashboards have something to show: cars out on
+     * the road, handovers over the next days, requests waiting, two cars in the workshop, past
+     * rentals, two closed sales and the costs of the last months. All of it is synthetic.
+     */
+    private function seedOperations(array $vehicles, array $branches, array $accounts): void
+    {
+        $now = CarbonImmutable::now();
+        $actor = $accounts['owner'];
+        $customers = [];
+        foreach (['Salma Idrissi', 'Youssef Amrani', 'Hajar Bennis', 'Omar Tazi', 'Nora Alaoui', 'Karim Fassi'] as $name) {
+            $person = (new User)->forceFill(['name' => $name.' (demo)', 'email' => Str::slug($name, '.').'@autosphere.test',
+                'password' => Str::random(40), 'role' => 'customer', 'branch_id' => null, 'email_verified_at' => $now]);
+            $person->save();
+            $customers[] = $person;
+        }
+        $number = 0;
+        $reserve = function (int $index, CarbonImmutable $start, CarbonImmutable $end, string $status, ?int $return = null) use ($vehicles, $customers, $now, &$number) {
+            $vehicle = $vehicles[$index];
+            $customer = $customers[$number % count($customers)];
+            $price = app(Pricing::class)->quote($vehicle, new RentalDates($start, $end), []);
+
+            ++$number;
+
+            return [Booking::create([
+                'reference' => sprintf('AS-WEEK-%03d', $number), 'user_id' => $customer->id, 'vehicle_id' => $vehicle->id,
+                'branch_id' => $vehicle->branch_id, 'return_branch_id' => $return ?? $vehicle->branch_id, 'request_key' => Str::uuid(),
+                'request_hash' => hash('sha256', 'week-'.$number), 'starts_at' => $start, 'ends_at' => $end, 'status' => $status,
+                'price_snapshot' => $price, 'terms_snapshot' => ['rental' => config('autosphere.rent_terms')],
+                'phone' => '+212 000 000 000', 'created_at' => $start->subDays(4)->min($now), 'updated_at' => $now,
+            ]), $price];
+        };
+        $allocate = fn (Booking $booking, string $kind, ?CarbonImmutable $expires = null) => DB::table('allocations')->insert([
+            'vehicle_id' => $booking->vehicle_id, 'booking_id' => $booking->id, 'kind' => $kind, 'starts_at' => $booking->starts_at,
+            'ends_at' => $booking->ends_at, 'expires_at' => $expires, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $pay = fn (Booking $booking, string $type, int $amount, CarbonImmutable $time) => DB::table('payments')->insert([
+            'booking_id' => $booking->id, 'user_id' => $actor->id, 'request_key' => Str::uuid(), 'type' => $type,
+            'method' => $booking->id % 3 ? 'cash' : 'bank_transfer',
+            'amount' => $amount, 'created_at' => $time, 'updated_at' => $time,
+        ]);
+
+        // out on the road now: [vehicle, days since pickup, days until return]
+        foreach ([[20, 2, 1], [23, 5, 2], [24, 1, 1], [25, 3, 3], [29, 4, 6], [30, 1, 2], [32, 2, 4], [34, 1, 3], [36, 1, 1], [46, 6, 5], [43, 3, 0]] as [$index, $since, $left]) {
+            $start = $now->subDays($since)->setTime(9 + $index % 6, 0);
+            $end = $left === 0 ? $now->subHours(3) : $now->addDays($left)->setTime(10 + $index % 8, 0);
+            [$booking, $price] = $reserve($index, $start, $end, 'active_rental', $index % 4 === 1 ? $branches[($index + 1) % 3] : null);
+            $allocate($booking, 'rental');
+            $vehicles[$index]->update(['status' => 'rented']);
+            $pay($booking, 'rental_payment', $price['total'], $start);
+            $pay($booking, 'deposit_collection', $price['deposit'], $start);
+        }
+        // confirmed for the next days: [vehicle, days until pickup, length]
+        foreach ([[21, 1, 3], [22, 1, 2], [31, 2, 2], [33, 2, 5], [37, 3, 2], [39, 3, 1], [40, 4, 3], [41, 4, 6], [42, 5, 2], [45, 5, 4], [47, 6, 1], [50, 6, 2], [52, 6, 7]] as [$index, $until, $length]) {
+            $start = $now->addDays($until)->setTime(9 + $index % 9, 0);
+            [$booking] = $reserve($index, $start, $start->addDays($length), $until === 1 ? 'ready_for_pickup' : 'confirmed', $index % 5 === 1 ? $branches[($index + 2) % 3] : null);
+            $allocate($booking, 'rental');
+        }
+        // requests waiting for a branch to answer
+        foreach ([[38, 8, 3], [49, 9, 4], [10, 7, 2]] as [$index, $until, $length]) {
+            $start = $now->addDays($until)->setTime(11, 0);
+            [$booking] = $reserve($index, $start, $start->addDays($length), 'pending_confirmation');
+            $allocate($booking, 'hold', $now->addDays(5));
+        }
+        // finished rentals of the last six months
+        for ($i = 0; $i < 66; $i++) {
+            $index = [9, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 33, 37, 39, 40, 41, 42, 45, 50, 52][($i * 7) % 20];
+            $start = $now->subDays((int) round(176 * (1 - ($i / 66) ** .82)) + 6)->setTime(9 + $i % 8, 0);
+            $end = $start->addDays(1 + $i % 4);
+            [$booking, $price] = $reserve($index, $start, $end, 'completed');
+            $pay($booking, 'rental_payment', $price['total'], $start);
+            $pay($booking, 'deposit_collection', $price['deposit'], $start);
+            $pay($booking, 'deposit_release', $price['deposit'], $end);
+        }
+        // two cars in the workshop
+        foreach ([[28, 'repair', 'Front brake discs and pads', 5], [51, 'inspection', 'First service', 2]] as [$index, $kind, $title, $days]) {
+            $vehicle = $vehicles[$index];
+            $allocation = DB::table('allocations')->insertGetId(['vehicle_id' => $vehicle->id, 'kind' => 'maintenance', 'label' => $title,
+                'starts_at' => $now->subDay(), 'ends_at' => $now->addDays($days), 'created_at' => $now, 'updated_at' => $now]);
+            DB::table('maintenance_work_orders')->insert(['vehicle_id' => $vehicle->id, 'branch_id' => $vehicle->branch_id, 'allocation_id' => $allocation,
+                'created_by' => $actor->id, 'status' => 'in_progress', 'kind' => $kind, 'title' => $title, 'provider' => 'Demo workshop',
+                'planned_start' => $now->subDay(), 'planned_end' => $now->addDays($days), 'started_at' => $now->subDay(),
+                'currency' => config('autosphere.currency'), 'created_at' => $now, 'updated_at' => $now]);
+            $vehicle->update(['status' => 'maintenance']);
+        }
+        // two cars sold
+        foreach ([[35, 74, 14200000], [44, 22, 19100000]] as $n => [$index, $days, $price]) {
+            $vehicle = $vehicles[$index];
+            $customer = $customers[$n];
+            $time = $now->subDays($days);
+            $sale = DB::table('sales')->insertGetId(['vehicle_id' => $vehicle->id, 'user_id' => $customer->id, 'branch_id' => $vehicle->branch_id,
+                'reference' => 'SALE-CLOSED-'.($n + 1), 'kind' => 'offer', 'status' => 'delivered', 'message' => 'Synthetic closed sale.',
+                'agreed_price' => $price, 'agreed_currency' => config('autosphere.currency'), 'sold_at' => $time, 'delivered_at' => $time->addDays(2),
+                'created_at' => $time->subDays(12), 'updated_at' => $time]);
+            foreach ([['deposit', (int) ($price * .1)], ['balance', (int) ($price * .9)]] as $step => [$type, $amount]) {
+                DB::table('sale_payments')->insert(['sale_id' => $sale, 'actor_id' => $actor->id, 'request_key' => Str::uuid(),
+                    'reference' => 'SAL-DEMO-'.$n.$step, 'type' => $type, 'method' => 'bank_transfer', 'amount' => $amount, 'currency' => config('autosphere.currency'),
+                    'snapshot' => json_encode(['business' => config('autosphere.name'), 'customer' => $customer->name,
+                        'vehicle' => $vehicle->brand.' '.$vehicle->model, 'sale' => 'SALE-CLOSED-'.($n + 1), 'agreed_price' => $price,
+                        'net' => $step ? $price : $amount, 'due' => $step ? 0 : $price - $amount], JSON_THROW_ON_ERROR),
+                    'created_at' => $time, 'updated_at' => $time]);
+            }
+            $vehicle->update(['status' => 'sold', 'published' => false]);
+        }
+        // what the branches spent
+        foreach ([['rent', 'Branch rent', 1450000], ['insurance', 'Fleet insurance', 980000], ['cleaning', 'Washing and valeting', 240000], ['maintenance', 'Tyres and consumables', 520000]] as $c => [$category, $description, $amount]) {
+            for ($month = 0; $month < 6; $month++) {
+                $spent = $now->subMonthsNoOverflow($month)->startOfMonth()->addDays(2 + $c)->min($now);
+                DB::table('expenses')->insert(['branch_id' => $branches[($month + $c) % 3], 'user_id' => $actor->id, 'request_key' => Str::uuid(),
+                    'category' => $category, 'supplier' => 'Demo supplier', 'description' => $description, 'amount' => $amount + ($month * 7919 % 13) * 5000,
+                    'currency' => config('autosphere.currency'), 'spent_on' => $spent->toDateString(), 'status' => 'approved',
+                    'approved_by' => $actor->id, 'approved_at' => $spent, 'created_at' => $spent, 'updated_at' => $spent]);
+            }
+        }
+        foreach ([['booking.active_rental', 20, 5], ['booking.confirmed', 21, 9], ['vehicle.updated', 28, 20], ['booking.returned', 12, 27], ['sale.delivered', 44, 31]] as [$action, $index, $hours]) {
+            DB::table('audit_events')->insert(['action' => $action, 'user_id' => $actor->id, 'branch_id' => $vehicles[$index]->branch_id,
+                'subject' => Str::before($action, '.'), 'subject_id' => $vehicles[$index]->id, 'created_at' => $now->subHours($hours)]);
+        }
     }
 
     private function seedEditorial($now): void
