@@ -1,7 +1,8 @@
-import { CarFront, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
+import { ArrowUpRight, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { ApiError } from './api'
 import { useLocale } from './locale'
+import { studio } from './photos'
 
 type PageProblem = 'missing' | 'forbidden' | 'session' | 'offline' | 'outage' | 'server' | 'network'
 
@@ -38,6 +39,25 @@ const messages = {
   },
 }
 
+const exits = {
+  en: [['Rent a car', '/rent'], ['Buy a car', '/buy'], ['Home', '/']], fr: [['Louer une voiture', '/rent'], ['Acheter une voiture', '/buy'], ['Accueil', '/']],
+  ar: [['استئجار سيارة', '/rent'], ['شراء سيارة', '/buy'], ['الرئيسية', '/']],
+} as const
+
+/** Lost: a motorway sign with three ways back. */
+function LostRoad({ title, description }: { title: string; description: string }) {
+  const { locale } = useLocale()
+  return <main className="lost-road">
+    <div className="wrap"><section className="lost-sign" aria-label={title} style={{ marginInline: 'auto' }}>
+      <b aria-hidden="true">{locale === 'en' ? 'EXIT 404' : locale === 'fr' ? 'SORTIE 404' : 'مخرج 404'}</b>
+      <h1>{title}</h1><p>{description}</p>
+      <nav className="lost-exits">{exits[locale].map(([label, to]) => <Link key={to} to={to}>{label}<ArrowUpRight size={28} aria-hidden="true" /></Link>)}</nav>
+    </section></div>
+    <span className="lost-posts" aria-hidden="true" />
+    <div className="lost-ground" aria-hidden="true"><img src={studio('fiat-500-classic')} alt="" /></div>
+  </main>
+}
+
 function classify(error: unknown): PageProblem {
   if (!(error instanceof ApiError)) return 'server'
   if (error.connection === 'offline') return 'offline'
@@ -60,8 +80,9 @@ export function PageState({ error, problem, retry, workspace = false }: {
   const [title, description] = copy[state]
   const Icon = state === 'offline' || state === 'network' ? CloudOff
     : state === 'session' || state === 'forbidden' ? LockKeyhole
-    : state === 'missing' ? CarFront : TriangleAlert
+    : TriangleAlert
   const Home = workspace ? 'section' : 'main'
+  if (state === 'missing' && !workspace) return <LostRoad title={title} description={description} />
   const reference = error instanceof ApiError && state === 'server' ? error.requestId : undefined
   return <Home className={workspace ? 'workspace-state' : 'wrap page-standard'}>
     <div className="page-state" role={state === 'missing' ? 'region' : 'alert'} aria-label={title}>
