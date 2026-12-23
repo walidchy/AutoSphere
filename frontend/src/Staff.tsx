@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowRightLeft, BadgePercent, Bell, CalendarDays, CarFront, ChartColumn, ChevronDown, ClipboardList, FileText, Headphones, Images, LayoutDashboard, PanelsTopLeft, Receipt, Settings2, ShieldCheck, Star, Truck, Users, Wrench } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
-import { roles, SignOut } from './Account'
+import { SignOut } from './Account'
+import { roles } from './roles'
 import { api, useInbox, useMeta, useSession } from './api'
 import { useLocale } from './locale'
 import { SalesQuotations } from './SalesQuotations'
@@ -88,11 +89,6 @@ export function StaffShell() {
       <Outlet />
     </div>
   </main>
-}
-
-export function RoleGate({ access, children }: { access: string[]; children: ReactNode }) {
-  const { data: user } = useSession()
-  return user && access.includes(user.role) ? children : <PageState problem="forbidden" workspace />
 }
 
 export function StaffCalendar() {

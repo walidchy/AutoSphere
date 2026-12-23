@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { GitCompareArrows, Globe, Heart, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AccountHome, AccountShell, BookingsList, BookingView, CustomerSales, roles } from './Account'
+import { AccountHome, AccountShell, BookingsList, BookingView, CustomerSales } from './Account'
 import { Catalog, Compare, Home, Saved } from './Marketplace'
-import { StaffCalendar, StaffCustomers, StaffSales, StaffShell, RoleGate } from './Staff'
+import { RoleGate } from './RoleGate'
+import { roles } from './roles'
 import { useLocale } from './locale'
 import { useShortlist } from './shortlist'
 import { useMeta, useSession } from './api'
@@ -12,9 +13,15 @@ import { PageState } from './PageState'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { useCommerceCopy } from './commerceCopy'
 import { Profile, SupportList, SupportView } from './Support'
-import { EditorialPage, Guides, StaffContent, StaffReviews } from './Content'
+import { EditorialPage, Guides } from './Content'
 import { Logo } from './Logo'
 
+const StaffShell = lazy(() => import('./Staff').then(module => ({ default: module.StaffShell })))
+const StaffCalendar = lazy(() => import('./Staff').then(module => ({ default: module.StaffCalendar })))
+const StaffSales = lazy(() => import('./Staff').then(module => ({ default: module.StaffSales })))
+const StaffCustomers = lazy(() => import('./Staff').then(module => ({ default: module.StaffCustomers })))
+const StaffContent = lazy(() => import('./StaffContent').then(module => ({ default: module.StaffContent })))
+const StaffReviews = lazy(() => import('./StaffContent').then(module => ({ default: module.StaffReviews })))
 const StaffDashboard = lazy(() => import('./StaffDashboard'))
 const StaffFinance = lazy(() => import('./StaffFinance'))
 const Inbox = lazy(() => import('./AccountInbox'))
