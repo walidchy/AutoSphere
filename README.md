@@ -4,7 +4,7 @@
 
 [Quick start](#quick-start) · [Demo accounts](#demo-accounts) · [Screenshots](#screenshots) · [Implementation report](docs/FINAL_REPORT.md) · [Portfolio entry](https://walidchyboub.com/projects/autosphere/)
 
-![AutoSphere homepage with a vehicle search and branch selection](docs/screenshots/homepage.png)
+![AutoSphere share picture: a Mercedes-Benz G 63 on a dark stage](frontend/public/share.jpg)
 
 ## Review a rental
 
@@ -22,17 +22,25 @@ Start with a branch and date range. Compare the catalog with the quote at bookin
 | Operations | Fleet dashboard, availability calendar, maintenance work orders and reminders, branch transfers, staff permissions, audit logs, Ctrl+K search, financial reporting, content editing, and a media library |
 | Customer portal | Booking and payment history, private documents, notifications, support, and account preferences |
 
-AutoSphere is available as a local portfolio demo with **54 sample vehicles across three fictional branches**. The interface includes English, French, and Arabic flows with Arabic RTL layouts. The [implementation report](docs/FINAL_REPORT.md) tracks coverage and remaining production work.
+AutoSphere is available as a local portfolio demo with **54 sample vehicles of 20 models across three fictional branches**. Every model has a studio picture and a photo on the road, and the sample week behind the dashboards (cars out, handovers ahead, two cars in the workshop) is synthetic. The interface includes English, French, and Arabic flows with Arabic RTL layouts. The [implementation report](docs/FINAL_REPORT.md) tracks coverage and remaining production work.
 
 Rental and sales results can be shared by URL. Applying filters keeps any linked year, seat count, minimum price, and mileage limit. **Clear filters** resets the search.
 
 ## Screenshots
 
-| Rental marketplace | Operations dashboard |
+| Home | Rental catalogue |
 | --- | --- |
-| ![AutoSphere rental catalog and search filters](docs/screenshots/rental-marketplace.png) | ![AutoSphere staff dashboard with fleet and reservation metrics](docs/screenshots/operations-dashboard.png) |
+| ![Home page with a car on stage, search and the fleet](docs/screenshots/homepage.png) | ![Catalogue with vehicle types, filters and results](docs/screenshots/rental-marketplace.png) |
+
+| Operations dashboard | Finance |
+| --- | --- |
+| ![Fleet in use on a dial, pickups and returns per day, next handovers and fleet by branch](docs/screenshots/operations-dashboard.png) | ![Receipts, deposits and expenses with receipts by month](docs/screenshots/financial-dashboard.png) |
 
 [Rental quote](docs/screenshots/booking-review.png) · [Customer portal](docs/screenshots/customer-overview.png) · [Fleet inventory](docs/screenshots/fleet-inventory.png) · [Vehicle editor](docs/screenshots/vehicle-editor.png) · [Mobile booking](docs/screenshots/mobile-booking.png) · [Screenshot gallery](docs/screenshots/)
+
+## Design
+
+The interface borrows from a car studio: asphalt, light grey and one signal colour. The light bar on the nose of a car is its signature. It ignites while the site opens, marks the current page and lights up behind a car. Headings use Barlow Condensed, text uses Barlow and Arabic uses Cairo, all served with the site. Styles live in `frontend/src/styles/` (`base.css`, `site.css`, `workspace.css`).
 
 ## Quick start
 
