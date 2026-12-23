@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CarFront, Check, Fuel, Gauge, MapPin, Users } from 'lucide-react'
+import { BadgeCheck, CalendarDays, Check, Cog, Fuel, Gauge, MapPin, Users, Zap } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, useMeta, useSession } from './api'
 import { BranchServiceDetails } from './BranchDetails'
@@ -145,8 +145,31 @@ function PurchaseForm({ vehicle, meta }: { vehicle: Vehicle; meta?: Meta }) {
   </section>
 }
 
+const dayCopy = {
+  en: { title: 'The next two weeks', free: 'Free', taken: 'Reserved', note: 'Use the date form to verify a rental.' },
+  fr: { title: 'Les deux prochaines semaines', free: 'Libre', taken: 'Réservé', note: 'Vérifiez vos dates dans le formulaire.' },
+  ar: { title: 'الأسبوعان القادمان', free: 'متاح', taken: 'محجوز', note: 'تحقق من تواريخك في النموذج.' },
+}
+
+/** Two weeks at a glance. A day counts as taken as soon as part of it is. */
+function Fortnight({ busy, timezone = 'Africa/Casablanca' }: { busy: Details['busy']; timezone?: string }) {
+  const { locale } = useLocale()
+  const copy = dayCopy[locale]
+  const [days] = useState(() => Array.from({ length: 14 }, (_, index) => new Date(Date.now() + index * 86_400_000)))
+  const key = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(date)
+  const taken = (date: Date) => busy.some(item => key(date) >= key(new Date(item.starts_at)) && key(date) <= key(new Date(item.ends_at)))
+  return <><h3>{copy.title}</h3>
+    <ul className="day-strip">{days.map(date => {
+      const reserved = taken(date)
+      return <li key={key(date)} className={reserved ? 'busy' : undefined} title={reserved ? copy.taken : copy.free}>
+        <small>{new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: timezone }).format(date)}</small>{new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: timezone }).format(date)}
+        <span className="sr-only">{reserved ? copy.taken : copy.free}</span></li>
+    })}</ul>
+    <p className="day-key"><span>{copy.free}</span><span>{copy.taken}</span></p></>
+}
+
 export function VehicleDetail() {
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   const { slug } = useParams()
   const [params, setParams] = useSearchParams()
   const { data: meta } = useMeta()
@@ -165,25 +188,31 @@ export function VehicleDetail() {
     next.set('mode', value)
     setParams(next)
   }
-  return <main className="wrap page-standard listing-page">
-    <div className="page-heading">
-      <p className="eyebrow"><span />{meta?.categories.find(item => item.id === vehicle.category_id)?.name || 'AUTOSPHERE FLEET'}</p>
-      <h1>{vehicle.brand} {vehicle.model}</h1><p className="detail-meta"><MapPin size={17} />{branch?.name || 'Agency pickup'} <span>·</span> {vehicle.year} <span>·</span> {vehicle.reference}</p>
-    </div>
-    <div className="detail-layout">
+  const category = meta?.categories.find(item => item.id === vehicle.category_id)
+  const root = buy ? '/buy' : '/rent'
+  return <main className="listing-page">
+    <div className="listing-stage"><div className="wrap">
+      <nav className="crumbs" aria-label="Breadcrumb"><Link to={root}>{buy ? t.buy : t.rent}</Link><span aria-hidden="true">/</span>
+        {category && <><Link to={root + '?category=' + category.id}>{category.name}</Link><span aria-hidden="true">/</span></>}<span aria-current="page">{vehicle.brand} {vehicle.model}</span></nav>
+      <div className="listing-title"><div><h1>{vehicle.brand} {vehicle.model}</h1>
+        <p className="detail-meta"><span><MapPin size={18} />{branch?.name || 'Agency pickup'}</span><span>{vehicle.year}</span><span className="plate"><span>{vehicle.reference}</span></span></p></div></div>
+    </div></div>
+    <div className="wrap detail-layout">
       <div className="stack">
-        <VehicleGallery key={vehicle.id} photos={detail.data.gallery || []} fallback={vehicle.image} model={vehicle.brand + ' ' + vehicle.model} />
-        {meta?.demo && vehicle.image && !detail.data.gallery?.length && <small className="muted">Illustrative model photo · Condition photos are supplied by the branch.</small>}
+        <div className="gallery-stage"><VehicleGallery key={vehicle.id} photos={detail.data.gallery || []} fallback={vehicle.image} model={vehicle.brand + ' ' + vehicle.model} />
+        {meta?.demo && vehicle.image && !detail.data.gallery?.length && <small>Illustrative model photo · Condition photos are supplied by the branch.</small>}</div>
         <div className="spec-tiles">
-          {vehicle.fuel && <div><Fuel /><span>Fuel<strong>{vehicle.fuel}</strong></span></div>}
-          {vehicle.transmission && <div><Gauge /><span>Transmission<strong>{vehicle.transmission}</strong></span></div>}
+          {vehicle.fuel && <div>{vehicle.fuel === 'Electric' ? <Zap /> : <Fuel />}<span>Fuel<strong>{vehicle.fuel}</strong></span></div>}
+          {vehicle.transmission && <div><Cog /><span>Transmission<strong>{vehicle.transmission}</strong></span></div>}
           {vehicle.seats && <div><Users /><span>Capacity<strong>{vehicle.seats} seats</strong></span></div>}
-          <div><CarFront /><span>Condition<strong>{vehicle.condition}</strong></span></div>
+          {!!vehicle.mileage && <div><Gauge /><span>Mileage<strong>{vehicle.mileage.toLocaleString(locale)} km</strong></span></div>}
+          <div><BadgeCheck /><span>Condition<strong style={{ textTransform: 'capitalize' }}>{vehicle.condition}</strong></span></div>
         </div>
-        <section className="surface"><h2>Vehicle details</h2><p>{vehicle.description || 'Contact the branch for additional specifications.'}</p><p className="muted">Mileage · {vehicle.mileage.toLocaleString()} km</p></section>
+        <section className="surface"><h2>Vehicle details</h2><p>{vehicle.description || 'Contact the branch for additional specifications.'}</p></section>
         {!!vehicle.daily_rate && <section className="surface"><h2>Fleet availability</h2>
-          <p className="muted">Upcoming blocked periods shown in {meta?.timezone || 'Africa/Casablanca'}. Use the date form to verify a rental.</p>
-          {detail.data.busy.length ? <ul className="busy-list">{detail.data.busy.slice(0, 8).map(item => <li key={item.starts_at}>{dateLabel(item.starts_at, meta?.timezone)} – {dateLabel(item.ends_at, meta?.timezone)}</li>)}</ul> : <p>No upcoming blocks to display.</p>}
+          <Fortnight busy={detail.data.busy} timezone={meta?.timezone} />
+          <p className="muted">{dayCopy[locale].note}</p>
+          {detail.data.busy.length ? <ul className="busy-list">{detail.data.busy.slice(0, 8).map(item => <li key={item.starts_at}>{dateLabel(item.starts_at, meta?.timezone)} – {dateLabel(item.ends_at, meta?.timezone)}</li>)}</ul> : null}
         </section>}
         {branch && <section className="surface"><h2>{t.pickup}</h2><p>{branch.name} · {branch.address}</p><BranchServiceDetails branch={branch} /></section>}
         <PublishedReviews vehicle={vehicle.slug} />
