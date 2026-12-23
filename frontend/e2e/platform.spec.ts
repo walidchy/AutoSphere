@@ -363,6 +363,8 @@ test('owner revokes a staff account and can find the audit event', async ({ page
   await expect(page.getByRole('heading', { name: 'Operations dashboard' })).toBeVisible()
   await page.getByRole('link', { name: 'Business settings' }).click()
   await page.getByRole('button', { name: 'Employees', exact: true }).click()
+  // The section changes with the address, so wait for its own form.
+  await expect(page.getByRole('button', { name: 'Employees', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.getByLabel('Name', { exact: true }).fill('Browser Operations Staff')
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Initial password').fill(staffPassword)
