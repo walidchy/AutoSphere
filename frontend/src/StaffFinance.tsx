@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FileDown } from 'lucide-react'
+import { BadgePercent, FileDown, Handshake, KeyRound, PiggyBank, Receipt, ShieldCheck, Undo2 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, useMeta, useSession } from './api'
+import { ChartTip } from './ChartTip'
+import { useLocale } from './locale'
 import type { Page } from './types'
 import { dateLabel, ErrorBox, Field, Loading, money, nice, Paging, Select } from './ui'
 
@@ -10,6 +12,7 @@ type FinanceReport = { monthly: { month: string; revenue: number }[]; sales_mont
   transactions: Page<{ id: number; reference: string; amount: number; type: string; method: string; created_at: string }> }
 
 export default function StaffFinance() {
+  const { locale } = useLocale()
   const { data: user } = useSession()
   const { data: meta } = useMeta()
   const [filter, setFilter] = useState<Record<string, string>>({})
@@ -31,19 +34,23 @@ export default function StaffFinance() {
       <button className="button primary">Apply filters</button></form>
     {result.isPending ? <Loading /> : <ErrorBox error={result.error} />}
     {data && <div className="stack">
-      <div className="metric-grid"><div className="metric"><span>Net rental receipts</span><strong>{money(data.rental_net, currency)}</strong></div>
-        <div className="metric"><span>Closed sale receipts</span><strong>{money(data.sales_net, currency)}</strong></div>
-        <div className="metric"><span>Reserved sale receipts · all dates</span><strong>{money(data.reserved_sale_receipts, currency)}</strong></div>
-        <div className="metric"><span>Refunds recorded</span><strong>{money(data.rental_refunds, currency)}</strong></div>
-        <div className="metric"><span>Deposits held · all dates</span><strong>{money(data.held_deposits, currency)}</strong></div>
-        <div className="metric"><span>Approved expenses</span><strong>{money(data.approved_expenses, currency)}</strong></div>
-        <div className="metric"><span>Net receipts after expenses</span><strong>{money(data.operating_margin, currency)}</strong></div></div>
+      <div className="metric-grid"><div className="metric lead"><span><PiggyBank size={20} aria-hidden="true" />Net receipts after expenses</span><strong>{money(data.operating_margin, currency)}</strong></div>
+        <div className="metric"><span><KeyRound size={19} aria-hidden="true" />Net rental receipts</span><strong>{money(data.rental_net, currency)}</strong></div>
+        <div className="metric"><span><Handshake size={19} aria-hidden="true" />Closed sale receipts</span><strong>{money(data.sales_net, currency)}</strong></div>
+        <div className="metric"><span><BadgePercent size={19} aria-hidden="true" />Reserved sale receipts · all dates</span><strong>{money(data.reserved_sale_receipts, currency)}</strong></div>
+        <div className="metric"><span><Undo2 size={19} aria-hidden="true" />Refunds recorded</span><strong>{money(data.rental_refunds, currency)}</strong></div>
+        <div className="metric"><span><ShieldCheck size={19} aria-hidden="true" />Deposits held · all dates</span><strong>{money(data.held_deposits, currency)}</strong></div>
+        <div className="metric"><span><Receipt size={19} aria-hidden="true" />Approved expenses</span><strong>{money(data.approved_expenses, currency)}</strong></div></div>
       <section className="surface"><h2>Rental receipts by month</h2>
-        {series.length ? <div className="chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={series} margin={{ top: 10, left: 14 }}>
-          <CartesianGrid vertical={false} stroke="#d6ded4" /><XAxis dataKey="month" tick={{ fontSize: 12 }} /><YAxis tick={{ fontSize: 12 }} />
-          <Tooltip formatter={value => money(Math.round(Number(value) * 100), currency)} /><Bar dataKey="rentals" name="Net rental receipts" fill="#377254" radius={[5, 5, 0, 0]} />
-          <Bar dataKey="sales" name="Closed sale receipts" fill="#5279a0" radius={[5, 5, 0, 0]} />
-        </BarChart></ResponsiveContainer></div> : <p className="muted">There were no receipts for this period.</p>}
+        {series.length ? <><ul className="chart-legend"><li style={{ '--tone': 'var(--series-1)' } as React.CSSProperties}>Net rental receipts</li><li style={{ '--tone': 'var(--series-2)' } as React.CSSProperties}>Closed sale receipts</li></ul>
+          <div className="chart tall"><ResponsiveContainer width="100%" height="100%"><BarChart data={series} margin={{ top: 10, right: 4, left: 4 }} barGap={2} barCategoryGap="30%">
+          <CartesianGrid vertical={false} stroke="var(--line)" /><XAxis dataKey="month" tickLine={false} axisLine={{ stroke: 'var(--line)' }} tick={{ fontSize: 14 }}
+            tickFormatter={(value: string) => new Date(value + '-15').toLocaleDateString(locale, { month: 'short', year: '2-digit' })} />
+          <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 14 }} width={62} tickFormatter={(value: number) => new Intl.NumberFormat(locale, { notation: 'compact' }).format(value)} />
+          <Tooltip cursor={{ fill: 'var(--shade)', opacity: .6 }} content={<ChartTip title={value => new Date(value + '-15').toLocaleDateString(locale, { month: 'long', year: 'numeric' })} format={value => money(Math.round(value * 100), currency)} />} />
+          <Bar dataKey="rentals" name="Net rental receipts" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false} />
+          <Bar dataKey="sales" name="Closed sale receipts" fill="var(--series-2)" radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false} />
+        </BarChart></ResponsiveContainer></div></> : <p className="muted">There were no receipts for this period.</p>}
       </section>
       <div className="row-actions"><a className="button outline" href={'/api/v1/staff/finance?' + new URLSearchParams({ ...filter, format: 'csv' })}><FileDown size={17} />Export transactions CSV</a></div>
       <div className="table-scroll"><table><thead><tr><th>Reservation</th><th>Type</th><th>Method</th><th>Amount</th><th>Recorded</th></tr></thead>
