@@ -7,6 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useMeta } from './api'
 import { useLocale } from './locale'
 import { useCommerceCopy } from './commerceCopy'
+import { fleetPhoto } from './photos'
 import type { User } from './types'
 import { ErrorBox, Field } from './ui'
 
@@ -37,7 +38,8 @@ export function Auth({ create = false }: { create?: boolean }) {
     } catch (failure) { setError(failure) }
   }
   return <main className="wrap auth-layout">
-    <div className="auth-art"><div><h1>{create ? 'Make the road yours.' : 'Welcome back.'}</h1><p>Manage your reservations, inquiries, and favorites.</p></div></div>
+    <div className="auth-art"><div><h1>{create ? 'Make the road yours.' : 'Welcome back.'}</h1><p>Manage your reservations, inquiries, and favorites.</p></div>
+      <span className="lightbar" /><img src={fleetPhoto('/images/fleet/' + (create ? 'volkswagen-golf-gti' : 'porsche-cayman-s') + '.webp')?.large} alt="" /></div>
     <section className="auth-panel">
       <p className="eyebrow"><span /> AUTOSPHERE</p><h2>{label(create ? 'register' : 'signIn')}</h2>
       {params.get('verified') === '1' && <p role="status" className="notice success">Email verified.</p>}

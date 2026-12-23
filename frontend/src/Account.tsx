@@ -7,6 +7,7 @@ import { BookingChangePanel } from './BookingChangePanel'
 import { DocumentPanel } from './DocumentPanel'
 import { useLocale } from './locale'
 import { useCommerceCopy } from './commerceCopy'
+import { fleetPhoto } from './photos'
 import { PaymentHistory } from './PaymentHistory'
 import { ReviewForm } from './Content'
 import { SalesQuotations } from './SalesQuotations'
@@ -88,6 +89,12 @@ export function AccountShell() {
   </main>
 }
 
+/** The reserved car, when the fleet has a studio picture of it. */
+function BookingPhoto({ booking }: { booking: Booking }) {
+  const photo = fleetPhoto(booking.vehicle.image)
+  return photo && <img src={photo.small} alt="" loading="lazy" />
+}
+
 export function AccountHome() {
   const { data: user } = useSession()
   const { locale } = useLocale()
@@ -97,7 +104,7 @@ export function AccountHome() {
     ar: { portal: 'بوابة العملاء', greeting: 'مرحباً', intro: 'تابع حجوزاتك وطلبات الشراء عبر أوتوسفير.', reservations: 'إدارة الحجوزات', sales: 'متابعة المشتريات', support: 'طلب المساعدة', recent: 'الحجوزات الأخيرة', empty: 'لم تطلب استئجار مركبة بعد.', fleet: 'تصفح الأسطول' },
   }[locale]
   const bookings = useQuery({ queryKey: ['customer', 'bookings', 'overview'], queryFn: () => api<Page<Booking>>('/customer/bookings') })
-  return <><div className="page-heading account-welcome"><p className="eyebrow">{copy.portal}</p><h1>{copy.greeting}, {user?.name.split(' ')[0]}.</h1><p>{copy.intro}</p></div>
+  return <><div className="page-heading account-welcome"><p className="eyebrow">{copy.portal}</p><h1>{copy.greeting}, {user?.name.split(' ')[0]}.</h1><p>{copy.intro}</p><img src="/images/fleet/tesla-model-3.webp" alt="" /></div>
     <div className="account-quick-links">
       <Link to="/account/bookings"><CalendarDays size={20} aria-hidden="true" />{copy.reservations}</Link>
       <Link to="/account/sales"><CarFront size={20} aria-hidden="true" />{copy.sales}</Link>
@@ -105,7 +112,7 @@ export function AccountHome() {
     </div>
     <section className="surface"><h2>{copy.recent}</h2><ErrorBox error={bookings.error} />
       {bookings.isPending ? <Loading /> : bookings.data?.data.length ? <div className="account-entries">
-        {bookings.data.data.slice(0, 5).map(booking => <Link key={booking.id} to={'/account/bookings/' + booking.id}><div><strong>{booking.vehicle.brand} {booking.vehicle.model}</strong><small>{booking.reference}</small></div><Status value={booking.status} /></Link>)}
+        {bookings.data.data.slice(0, 5).map(booking => <Link className="booking-row" key={booking.id} to={'/account/bookings/' + booking.id}><BookingPhoto booking={booking} /><div><strong>{booking.vehicle.brand} {booking.vehicle.model}</strong><small>{booking.reference}</small></div><Status value={booking.status} /></Link>)}
       </div> : <p>{copy.empty}</p>}
       <Link className="button outline" to="/rent">{copy.fleet}</Link>
     </section>

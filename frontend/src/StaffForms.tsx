@@ -13,6 +13,7 @@ import { useLocale } from './locale'
 import { TransportFields, transportFrom } from './RentalTransport'
 import type { Booking, Branch, Category, Content, Page, Quote, RentalOption, User, Vehicle } from './types'
 import { ErrorBox, Field, Loading, money, nice, Paging, Select, Status } from './ui'
+import { fleetPhoto } from './photos'
 import { QuoteSummary } from './QuoteSummary'
 import type { RentalInput } from './VehicleDetail'
 
@@ -178,7 +179,7 @@ export function StaffFleet() {
     {fleet.isPending ? <Loading /> : <ErrorBox error={fleet.error} />}
     {fleet.data && (fleet.data.data.length ? <div className="table-scroll" tabIndex={0} role="region" aria-label="Fleet inventory"><table className="fleet-table"><thead><tr><th scope="col">Vehicle</th><th scope="col">Branch</th><th scope="col">Status</th><th scope="col">Rental</th><th scope="col">Actions</th></tr></thead>
       <tbody>{fleet.data.data.map(vehicle => <tr key={vehicle.id}><td><div className="fleet-vehicle">
-        {vehicle.image ? <img className="fleet-photo" src={vehicle.image} alt="" width={70} height={52} loading="lazy" /> : <span className="fleet-photo fleet-photo-placeholder"><CarFront size={21} aria-hidden="true" /></span>}
+        {vehicle.image ? <img className="fleet-photo" src={fleetPhoto(vehicle.image)?.small ?? vehicle.image} alt="" width={104} height={60} loading="lazy" /> : <span className="fleet-photo fleet-photo-placeholder"><CarFront size={21} aria-hidden="true" /></span>}
         <div><strong>{vehicle.brand} {vehicle.model}</strong><small className="table-sub"><bdi>{vehicle.reference}</bdi> · {vehicle.year} · {vehicle.published ? 'Published' : 'Private'}</small></div>
         </div></td>
         <td data-label="Branch">{meta?.branches.find(branch => branch.id === vehicle.branch_id)?.city || vehicle.branch_id}</td><td data-label="Status"><Status value={vehicle.status} /></td>
