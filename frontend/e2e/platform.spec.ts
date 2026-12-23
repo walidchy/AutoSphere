@@ -18,7 +18,14 @@ async function signIn(page: Page, email: string, secret: string) {
   await page.goto('/sign-in')
   await page.getByLabel('Email address').fill(email)
   await page.getByLabel('Password').fill(secret)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  for (;;) {
+    const answer = page.waitForResponse(response => response.url().endsWith('/auth/login') && response.request().method() === 'POST')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const response = await answer
+    if (response.status() !== 429) return
+    // An account may sign in eight times a minute. A fast run waits for its turn.
+    await page.waitForTimeout((Number(response.headers()['retry-after']) || 10) * 1000 + 500)
+  }
 }
 
 test('public catalog, shortlist, Arabic direction, and responsive navigation', async ({ page }) => {
