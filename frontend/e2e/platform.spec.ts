@@ -9,7 +9,9 @@ const date = (value: Date, offset: number) => new Date(value.getTime() + offset 
 async function capture(page: Page, name: string) {
   if (!output) return
   await mkdir(output, { recursive: true })
-  await page.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled', fullPage: true })
+  // The header and the menu follow the page, which a picture of the whole page should not show twice.
+  await page.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled', fullPage: true,
+    style: '.site-header, .workspace-sidebar { position: static !important; max-height: none !important }' })
 }
 
 async function signIn(page: Page, email: string, secret: string) {
@@ -595,7 +597,7 @@ test('staff upload and reorder photos that render on the public listing', async 
   await expect(page.getByRole('heading', { name: 'Operations dashboard' })).toBeVisible()
   await page.getByRole('link', { name: 'Media library', exact: true }).click()
   const upload = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Upload image' }) })
-  for (const [title, file] of [[front, 'bmw.webp'], [side, 'defender.webp']]) {
+  for (const [title, file] of [[front, 'road/bmw-m4.webp'], [side, 'road/land-rover-defender-110.webp']]) {
     await upload.getByLabel('Image title').fill(title)
     await upload.getByLabel('Alternative text').fill(title)
     await upload.getByRole('textbox', { name: 'Collection', exact: true }).fill('Browser gallery')
