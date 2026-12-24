@@ -91,6 +91,8 @@ jobs:
       AUTOSPHERE_DEMO: 'true'
       AUTOSPHERE_DEMO_PASSWORD: 'ci-only-fictional-password'
       AUTOSPHERE_E2E_URL: http://127.0.0.1:5173
+      # Every browser check shares one address, so the visitor limit is raised here only.
+      AUTOSPHERE_CATALOG_PER_MINUTE: 1000
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
