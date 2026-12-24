@@ -1,6 +1,8 @@
 <?php
 
 return [
+    // Public catalog requests that one address may make each minute.
+    'catalog_per_minute' => (int) env('AUTOSPHERE_CATALOG_PER_MINUTE', 100),
     'currency' => env('BUSINESS_CURRENCY', 'MAD'),
     'timezone' => env('BUSINESS_TIMEZONE', 'Africa/Casablanca'),
     'name' => env('BUSINESS_NAME', 'AutoSphere'),
