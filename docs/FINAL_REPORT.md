@@ -62,7 +62,7 @@ The inspected application has 45 PostgreSQL tables, 22 migrations, 128 versioned
 
 ## Implementation and verification
 
-The maintenance work orders were added in [24886d8](https://github.com/walidchy/AutoSphere/commit/24886d84b3d1527390c14e584c2f96a1e3065f3e). Run `git rev-parse HEAD` for the revision containing this report and the reminder changes. The deployed portfolio gallery is tracked in [1b697ff](https://github.com/walidchy/Walid-Chyboub/commit/1b697ff).
+The maintenance work orders were added in [093c05b](https://github.com/walidchy/AutoSphere/commit/093c05b60b393f196bab0bc6312510d84c870f40). Run `git rev-parse HEAD` for the revision containing this report and the reminder changes. The deployed portfolio gallery is tracked in [1b697ff](https://github.com/walidchy/Walid-Chyboub/commit/1b697ff).
 
 - **Backend**. Native PHP 8.2 and PostgreSQL 18. PHPUnit passed 41 tests and 677 assertions. Maintenance coverage includes scheduling conflicts, inspection approval, cancellation, date and mileage reminder stages, duplicate delivery, branch reassignment, and superseded service schedules.
 - **Frontend**. ESLint, TypeScript, and the production Vite build passed. Vitest passed 3 display tests.
